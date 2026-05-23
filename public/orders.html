@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="icon" type="image/png" href="logo.png">
+    <meta charset="UTF-8">
+    <title>My Orders</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header>
+
+    <div class="logo">CERAMIC STUDIO</div>
+
+   <nav>
+    <ul>
+        <li><a href="./index.html">Home</a></li>
+        <li><a href="./index.html#product-list">Shop</a></li>
+    </ul>
+</nav>
+
+</header>
+
+<main class="orders-page">
+
+    <h1>My Orders</h1>
+
+    <div class="orders-layout">
+
+        <!-- LEFT SIDE: ORDERS -->
+        <div id="ordersContainer"></div>
+
+        <!-- RIGHT SIDE: VISUAL PANEL -->
+        <div class="orders-sidebar">
+
+            <div class="visual-card">
+                <img src="https://images.unsplash.com/photo-1610701596007-11502861dcfa"
+                     alt="ceramics">
+                <p class="quote">“Clay is a poem you can hold in your hands.”</p>
+            </div>
+
+            <div class="visual-card">
+                <img src="https://images.unsplash.com/photo-1600180758890-6b94519a8ba6"
+                     alt="pottery">
+                <p class="quote">“Every handmade piece carries a story of patience.”</p>
+            </div>
+
+            <div class="visual-card">
+                <img src="https://images.unsplash.com/photo-1581783342308-f792dbdd27c5"
+                     alt="art">
+                <p class="quote">“Imperfection is the beauty of handmade art.”</p>
+            </div>
+
+            <!-- SUMMARY BOX -->
+            <div class="summary-card">
+                <h3>Order Summary</h3>
+                <p id="totalOrders">Orders: 0</p>
+                <p id="totalSpent">Total Spent: ₹0</p>
+            </div>
+
+        </div>
+
+    </div>
+
+</main>
+
+<script>
+
+async function loadOrders() {
+
+    const res = await fetch("http://localhost:3000/my-orders", {
+        credentials: "include"
+    });
+
+    if (!res.ok) {
+        document.getElementById("ordersContainer").innerHTML =
+            "<p>Please login to view orders</p>";
+        return;
+    }
+
+    const orders = await res.json();
+
+    const container = document.getElementById("ordersContainer");
+    container.innerHTML = "";
+
+    let totalOrders = orders.length;
+    let totalSpentAll = 0;
+
+    orders.forEach(order => {
+
+        let itemsHTML = "";
+        let total = 0;
+        let itemCount = 0;
+
+        order.items.forEach(item => {
+
+            total += item.price * item.quantity;
+            itemCount += item.quantity;
+
+            totalSpentAll += item.price * item.quantity;
+
+            let imageSrc = resolveImage(item?.image_url);
+
+            itemsHTML += `
+                <div class="order-item">
+
+                    <img src="${imageSrc}" class="order-img" />
+
+                    <div class="order-info">
+                        <p><b>${item.product_name}</b></p>
+                        <p>Qty: ${item.quantity}</p>
+                        <p>₹${item.price}</p>
+                    </div>
+
+                </div>
+            `;
+        });
+
+        const orderDate = order.created_at
+            ? new Date(order.created_at).toLocaleString()
+            : "N/A";
+
+        container.innerHTML += `
+            <div class="order-card">
+
+                <div class="order-header">
+                    <h3>Order #${order.order_id}</h3>
+                    <span class="order-status">${order.status}</span>
+                </div>
+
+                <div class="order-meta">
+                    <p><b>Date:</b> ${orderDate}</p>
+                    <p><b>Items:</b> ${itemCount}</p>
+                    <p><b>Address:</b> ${order.address}</p>
+                </div>
+
+                <div class="items">
+                    ${itemsHTML}
+                </div>
+
+                <div class="order-footer">
+                    <h3>Total: ₹${total}</h3>
+                </div>
+
+            </div>
+        `;
+    });
+
+    document.getElementById("totalOrders").innerText =
+        "Orders: " + totalOrders;
+
+    document.getElementById("totalSpent").innerText =
+        "Total Spent: ₹" + totalSpentAll;
+}
+
+function resolveImage(img) {
+
+    if (!img || typeof img !== "string") {
+        return "https://via.placeholder.com/80";
+    }
+
+    if (img.startsWith("http://") || img.startsWith("https://")) {
+        return img;
+    }
+
+    if (img.startsWith("/images/")) {
+        return `http://localhost:3000${img}`;
+    }
+
+    return `http://localhost:3000/images/${img}`;
+}
+
+loadOrders();
+
+</script>
+
+</body>
+</html> 

@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <link rel="icon" type="image/png" href="logo.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ceramic Studio</title>
+    <link rel="stylesheet" href="style.css">
+   
+</head>
+
+<body>
+
+<header>
+
+    <div class="logo">CERAMIC STUDIO</div>
+
+    <nav>
+        <ul>
+            <li><a href="./index.html">Home</a></li>
+            <li><a href="#product-list">Shop</a></li>
+            <li><a href="orders.html">My Orders</a></li>
+            <li><a href="#">About</a></li>
+            <li><a href="#">Gift Card</a></li>
+            <li><a href="#map">Contact</a></li>
+            </ul>
+</nav>
+       
+
+    <div class="user-account" id="userAccount">
+
+        <a href="login.html" class="account-btn">Log In</a>
+        <a href="register.html" class="account-btn register-btn">Register</a>
+
+        <a href="cart.html" class="cart-btn">
+            🛒 <span id="cartCount">0</span>
+        </a>
+
+    </div>
+
+</header>
+
+<main>
+
+    <div class="hero">
+        <h1>CERAMIC STUDIO</h1>
+        <h2>Artisan Pottery</h2>
+        <a href="#product-list" class="shop-button">Shop Now</a>
+    </div>
+
+    <div class="container">
+        <h1>OUR COLLECTION</h1>
+        <p>
+            Discover handcrafted ceramic collections designed with elegance and creativity.
+        </p>
+    </div>
+
+    <div class="product-container" id="product-list"></div>
+
+   <footer>
+
+    <div id="map">
+        <iframe 
+            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2071.1105035416626!2d77.3617562763107!3d16.252352465002318!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc9d1ee426461d7%3A0x766e944245ae2f52!2sHKE%20SOCIETY%27S%20Polytechnic%2C%20Raichur!5e0!3m2!1sen!2sin!4v1742048322867!5m2!1sen!2sin"
+            width="100%"
+            height="450"
+            style="border:0;"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade">
+        </iframe>
+    </div>
+
+</footer>
+
+</main>
+
+<script>
+function fillName() {
+    const name = localStorage.getItem("user_name");
+    const nameField = document.getElementById("name");
+
+    if (nameField && name) {
+        nameField.value = name;
+    }
+}
+async function useCurrentLocation() {
+
+    const loc = JSON.parse(localStorage.getItem("user_location"));
+
+    if (!loc) {
+        alert("No location found. Please allow location in login.");
+        return;
+    }
+
+    const addressField = document.getElementById("address");
+    const form = document.getElementById("manualForm");
+
+    form.style.display = "block";
+    addressField.value = "Fetching address...";
+
+    try {
+        const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${loc.lat}&lon=${loc.lng}`
+        );
+
+        const data = await res.json();
+
+        
+        addressField.value = data.display_name || "Address not found";
+
+    } catch (err) {
+        console.log(err);
+        addressField.value = "";
+        alert("Could not fetch address");
+    }
+}
+function enableManual() {
+
+    const addressField = document.getElementById("address");
+    const form = document.getElementById("manualForm");
+
+    form.style.display = "block";
+
+    addressField.value = "";
+    addressField.focus();
+    addressField.style.border = "2px solid orange";
+}
+async function loadProducts() {
+    try {
+
+        const response = await fetch('http://localhost:3000/products');
+        const products = await response.json();
+
+        let cartItems = [];
+
+        const cartResponse = await fetch('http://localhost:3000/cart', {
+            credentials: 'include'
+        });
+
+        if (cartResponse.ok) {
+            try {
+                cartItems = await cartResponse.json();
+            } catch (e) {
+                console.log("Cart JSON error:", e);
+                cartItems = [];
+            }
+        }
+
+        const cartMap = {};
+        cartItems.forEach(item => {
+            cartMap[item.product_id] = item.quantity;
+        });
+
+        const productList = document.getElementById('product-list');
+        productList.innerHTML = "";
+
+        products.forEach(product => {
+
+           let imageSrc = product.image_url;
+
+if (imageSrc && !imageSrc.startsWith("http")) {
+    imageSrc = `http://localhost:3000${imageSrc}`;
+}
+
+            productList.innerHTML += `
+                <div class="product">
+                    <img src="${imageSrc}" />
+                    <p>${product.product_name || "No Name"}</p>
+                    <div class="price">₹${product.price || 0}</div>
+
+                    <div class="cart-controls">
+                        ${
+                            cartMap[product.product_id]
+                            ? `
+                                <button onclick="updateCart(${product.product_id}, 'decrease')">-</button>
+                                <span>${cartMap[product.product_id]}</span>
+                                <button onclick="updateCart(${product.product_id}, 'increase')">+</button>
+                            `
+                            : `
+                                <button onclick="addToCart(${product.product_id})">Add to Cart</button>
+                                <button onclick="buyNow(${product.product_id})">Buy Now</button>
+                            `
+                        }
+                    </div>
+                </div>
+            `;
+        });
+
+    } catch (err) {
+        console.log("LOAD PRODUCTS ERROR:", err);
+    }
+}
+
+loadProducts();
+
+
+async function checkSession() {
+
+    const res = await fetch('http://localhost:3000/session', {
+        credentials: 'include'
+    });
+
+    const data = await res.json();
+
+    if (data.loggedIn) {
+        document.getElementById("userAccount").innerHTML = `
+            <span>Welcome, ${data.customer_name}</span>
+            <a href="/logout">Logout</a>
+            <a href="cart.html">🛒 <span id="cartCount">0</span></a>
+        `;
+        updateCartCount();
+    }
+}
+
+checkSession();
+
+
+async function addToCart(productId) {
+
+    const res = await fetch('http://localhost:3000/cart/add', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            product_id: productId,
+            quantity: 1
+        })
+    });
+
+    const text = await res.text();
+
+    if (res.status === 401) {
+        alert("Please login first");
+        window.location.href = "login.html";
+        return;
+    }
+
+    if (!res.ok) {
+        console.log(text);
+        alert(text);
+        return;
+    }
+
+    alert(text);
+
+    updateCartCount();
+    loadProducts();
+}
+
+async function updateCart(productId, action) {
+
+    const res = await fetch('http://localhost:3000/cart/update', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            product_id: productId,
+            action: action
+        })
+    });
+
+    if (!res.ok) return;
+
+    updateCartCount();
+    loadProducts();
+}
+
+
+async function updateCartCount() {
+    const res = await fetch('http://localhost:3000/cart/count', {
+        credentials: 'include'
+    });
+
+    const data = await res.json();
+    document.getElementById("cartCount").innerText = data.count;
+}
+
+
+let selectedProductId = null;
+async function buyNow(productId) {
+
+    const check = await fetch('http://localhost:3000/session', {
+        credentials: 'include'
+    });
+
+    const data = await check.json();
+
+    if (!data.loggedIn) {
+        alert("Please login first");
+        window.location.href = "login.html";
+        return;
+    }
+
+    selectedProductId = productId;
+
+    document.getElementById("addressModal").style.display = "flex";
+
+    setTimeout(fillName, 100);
+}
+function closeModal() {
+    document.getElementById("addressModal").style.display = "none";
+}
+async function placeOrder() {
+
+    const name = document.getElementById("name").value;
+    const phone = document.getElementById("phone").value;
+    const address = document.getElementById("address").value;
+
+    const res = await fetch("http://localhost:3000/buy-now", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            product_id: selectedProductId,
+            quantity: 1,
+            name,
+            phone,
+            address
+        })
+    });
+
+    const text = await res.text();
+
+    if (res.ok) {
+
+        closeModal();
+
+        setTimeout(() => {
+            window.location.href = "orders.html";
+        }, 500);
+
+    } else {
+        alert(text);
+    }
+}
+function closeModal() {
+    document.getElementById("addressModal").style.display = "none";
+    selectedProductId = null;
+}
+</script>
+<div id="addressModal" class="modal">
+
+    <div class="modal-content checkout-modal">
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+
+    <button type="button" onclick="closeModal()"
+        style="background:none;border:none;font-size:18px;cursor:pointer;">
+        ← Back
+    </button>
+
+    <h2 style="margin:0;">Checkout</h2>
+
+    <span style="width:40px;"></span>
+
+</div>
+    <p class="subtext">Choose delivery option</p>
+
+    <div style="display:flex; gap:10px; margin-bottom:10px;">
+
+        <button type="button" class="place-btn" onclick="useCurrentLocation()">
+            Use Current Location
+        </button>
+
+        <button type="button" class="cancel-btn" onclick="enableManual()">
+            Enter Manually
+        </button>
+
+    </div>
+
+    <div id="manualForm" style="display:none;">
+
+        <div class="input-group">
+            <input type="text" id="name" placeholder="Full Name">
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="phone" placeholder="Phone Number">
+        </div>
+
+        <div class="input-group">
+            <textarea id="address" placeholder="Full Address"></textarea>
+        </div>
+
+        <button class="place-btn" onclick="placeOrder()">
+            Place Order
+        </button>
+
+    </div>
+</div>
+</body>
+</html>

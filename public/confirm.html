@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Confirm Order</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h2>Order Summary</h2>
+
+<div id="summary"></div>
+
+<button onclick="placeOrder()" style="padding:10px 20px; background:black; color:white;">
+    Confirm Order
+</button>
+
+<script>
+const data = JSON.parse(localStorage.getItem("checkoutData"));
+
+if (!data) {
+    document.getElementById("summary").innerHTML = "<p>No order data found</p>";
+} else {
+    document.getElementById("summary").innerHTML = `
+        <p><b>Name:</b> ${data.name}</p>
+        <p><b>Phone:</b> ${data.phone}</p>
+        <p><b>Address:</b> ${data.address}</p>
+        <p><b>Product ID:</b> ${data.productId}</p>
+    `;
+}
+
+async function placeOrder() {
+    const res = await fetch("http://localhost:3000/order/place", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(data)
+    });
+
+    const text = await res.text();
+    alert(text);
+
+    localStorage.removeItem("checkoutData");
+
+    window.location.href = "index.html";
+}
+</script>
+
+</body>
+</html>

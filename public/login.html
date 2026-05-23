@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+    content="width=device-width, initial-scale=1.0">
+
+    <title>Login - Ceramic Studio</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="auth-container">
+
+    <div class="auth-box">
+
+        <h1>CERAMIC STUDIO</h1>
+
+        <p class="auth-subtitle">
+            Welcome back to your artisan collection.
+        </p>
+
+        <form id="loginForm">
+
+            <div class="input-group">
+
+                <label>Email Address</label>
+
+                <input
+                    type="email"
+                    id="email"
+                    placeholder="Enter your email"
+                    required
+                >
+
+            </div>
+
+            <div class="input-group">
+
+                <label>Password</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    placeholder="Enter your password"
+                    required
+                >
+
+            </div>
+
+            <button type="submit" class="auth-btn">
+                Login
+            </button>
+
+        </form>
+
+        <div class="auth-footer">
+
+            <p class="auth-link-text">
+                Don't have an account?
+            </p>
+
+            <a href="register.html"
+            class="switch-auth-btn">
+
+                Create Account
+
+            </a>
+
+        </div>
+
+        <a href="index.html"
+        class="back-home">
+
+            ← Back to Home
+
+        </a>
+
+    </div>
+
+</div>
+
+<script>
+document.getElementById("loginForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    const btn = document.querySelector(".auth-btn");
+    btn.disabled = true;
+
+    try {
+        const response = await fetch("http://localhost:3000/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ email, password })
+        });
+
+       const data = await response.json();
+
+alert(data.message);
+
+if (data.message === "Login successful") {
+
+    localStorage.setItem("user_name", data.customer_name);
+
+} else {
+    btn.disabled = false;
+    return;
+}
+
+        if (!navigator.geolocation) {
+            window.location.href = "index.html";
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+
+                fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+                    .then(res => res.json())
+                    .then(data => {
+
+                        localStorage.setItem("user_location", JSON.stringify({
+                            lat,
+                            lng,
+                            address: data.display_name || null
+                        }));
+
+                        window.location.href = "index.html";
+                    })
+                    .catch(() => {
+
+                        localStorage.setItem("user_location", JSON.stringify({
+                            lat,
+                            lng
+                        }));
+
+                        window.location.href = "index.html";
+                    });
+
+            },
+            () => {
+                window.location.href = "index.html";
+            }
+        );
+
+    } catch (err) {
+        console.log(err);
+        btn.disabled = false;
+    }
+});
+</script>
+</body>
+</html>
