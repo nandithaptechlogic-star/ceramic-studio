@@ -1,21 +1,7 @@
-const session = require('express-session');
-const MySQLStore = require('express-mysql-session')(session);
 const db = require('../database/db');
+const MySQLSessionStore = require('../database/sessionStore');
 const { createApp } = require('../server');
 
-const sessionStore = new MySQLStore(
-    {
-        createDatabaseTable: true,
-        schema: {
-            tableName: 'sessions',
-            columnNames: {
-                session_id: 'session_id',
-                expires: 'expires',
-                data: 'data'
-            }
-        }
-    },
-    db
-);
+const sessionStore = new MySQLSessionStore(db);
 
 module.exports = createApp(db, { sessionStore });

@@ -157,7 +157,7 @@ erDiagram
 
 ### Vercel (Serverless + Cloud MySQL/MariaDB)
 1. Provision a managed MySQL/MariaDB database (e.g., Aiven, TiDB Cloud, or Railway) and run `database/schema.sql`.
-2. Import the repository into Vercel (`api/index.js` and `vercel.json` are preconfigured, and sessions are persisted in MySQL via `express-mysql-session`).
+2. Import the repository into Vercel (`api/index.js` and `vercel.json` are preconfigured, and sessions are persisted in MySQL via `database/sessionStore.js`).
 3. Set these Environment Variables in Vercel:
    - `NODE_ENV=production`
    - `SESSION_SECRET=<long-random-secret>`
