@@ -22,22 +22,52 @@ function resolveImage(img, fallback = 'https://via.placeholder.com/150') {
     return `${API_BASE}/images/${img}`;
 }
 
-function showToast(message) {
+function showToast(message, type = 'info') {
     const toast = document.createElement('div');
     toast.innerText = message;
     toast.style.position = 'fixed';
-    toast.style.bottom = '20px';
+    toast.style.bottom = '24px';
     toast.style.left = '50%';
     toast.style.transform = 'translateX(-50%)';
-    toast.style.background = '#333';
+    toast.style.background = type === 'error' ? '#b42318' : type === 'success' ? '#1e6b34' : '#222';
     toast.style.color = 'white';
-    toast.style.padding = '12px 18px';
+    toast.style.padding = '12px 20px';
     toast.style.borderRadius = '8px';
+    toast.style.boxShadow = '0 4px 16px rgba(0, 0, 0, 0.2)';
     toast.style.zIndex = '9999';
     toast.style.fontSize = '14px';
-    toast.style.opacity = '0.95';
+    toast.style.maxWidth = '90vw';
+    toast.style.textAlign = 'center';
     document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 2000);
+    setTimeout(() => toast.remove(), 2600);
+}
+
+function showConfirmDialog(message) {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal';
+        overlay.style.display = 'flex';
+        overlay.innerHTML = `
+            <div class="modal-content" style="max-width: 360px;">
+                <h3 style="margin:0 0 8px; color:#333;">Confirm Action</h3>
+                <p style="margin:0 0 16px; color:#555; font-size:14px; line-height:1.5;">${escapeHtml(message)}</p>
+                <div class="modal-actions">
+                    <button type="button" class="cancel-btn" data-choice="cancel">Keep</button>
+                    <button type="button" class="place-btn" data-choice="ok">Confirm</button>
+                </div>
+            </div>
+        `;
+        const cleanup = (result) => {
+            overlay.remove();
+            resolve(result);
+        };
+        overlay.querySelector('[data-choice="cancel"]').addEventListener('click', () => cleanup(false));
+        overlay.querySelector('[data-choice="ok"]').addEventListener('click', () => cleanup(true));
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) cleanup(false);
+        });
+        document.body.appendChild(overlay);
+    });
 }
 
 async function logoutUser() {

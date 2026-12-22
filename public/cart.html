@@ -136,7 +136,7 @@ async function updateCart(productId, action) {
 
         if (!response.ok) {
             const errData = await response.json().catch(() => ({}));
-            alert(errData.message || "Cart update failed");
+            showToast(errData.message || "Cart update failed", "error");
             return;
         }
 
@@ -144,7 +144,7 @@ async function updateCart(productId, action) {
 
     } catch (error) {
         console.log(error);
-        alert("Cart update failed");
+        showToast("Cart update failed", "error");
     }
 }
 

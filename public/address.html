@@ -75,7 +75,7 @@ const paymentEl = document.querySelector('input[name="payment_method"]:checked')
 const payment_method = paymentEl ? paymentEl.value : "cod";
 
 if (!address) {
-    alert("Please enter address");
+    showToast("Please enter your delivery address", "error");
     return;
 }
 
@@ -106,7 +106,7 @@ async function sendOrder(data) {
         sessionStorage.setItem("lastOrderInfo", JSON.stringify(result));
         window.location.href = "order-success.html";
     } else {
-        alert(result.message || "Order failed");
+        showToast(result.message || "Order failed", "error");
     }
 }
 window.onload = function () {
@@ -146,7 +146,7 @@ async function useGPS() {
     const gps = JSON.parse(localStorage.getItem("user_location"));
 
     if (!gps) {
-        alert("No saved location found");
+        showToast("No saved location found. Please enter your address manually.", "error");
         return;
     }
 

@@ -169,17 +169,18 @@ async function loadOrders() {
 }
 
 async function cancelOrder(orderId) {
-    if (!confirm(`Cancel Order #${orderId}?`)) return;
+    const confirmed = await showConfirmDialog(`Cancel Order #${orderId}?`);
+    if (!confirmed) return;
     const res = await fetch(`${API_BASE}/orders/${orderId}/cancel`, {
         method: "POST",
         credentials: "include"
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        alert(data.message || "Could not cancel order");
+        showToast(data.message || "Could not cancel order", "error");
         return;
     }
-    showToast(`Order #${orderId} cancelled`);
+    showToast(`Order #${orderId} cancelled`, "success");
     loadOrders();
 }
 

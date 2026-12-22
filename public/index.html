@@ -99,7 +99,7 @@ async function useCurrentLocation() {
     const loc = JSON.parse(localStorage.getItem("user_location"));
 
     if (!loc) {
-        alert("No location found. Please allow location in login.");
+        showToast("No saved location found. Please enter your address manually.", "error");
         return;
     }
 
@@ -122,7 +122,7 @@ async function useCurrentLocation() {
     } catch (err) {
         console.log(err);
         addressField.value = "";
-        alert("Could not fetch address");
+        showToast("Could not fetch address", "error");
     }
 }
 function enableManual() {
@@ -323,7 +323,6 @@ async function addToCart(productId, button) {
             button.disabled = false;
             button.textContent = 'Add to Cart';
         }
-        alert('Please login first');
         window.location.href = 'login.html';
         return;
     }
@@ -333,7 +332,7 @@ async function addToCart(productId, button) {
             button.disabled = false;
             button.textContent = 'Add to Cart';
         }
-        alert(data.message || 'Error adding to cart');
+        showToast(data.message || 'Error adding to cart', 'error');
         return;
     }
 
@@ -354,7 +353,7 @@ async function updateCart(productId, action, button) {
 
     if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        alert(errData.message || 'Could not update cart');
+        showToast(errData.message || 'Could not update cart', 'error');
         return;
     }
 
@@ -389,7 +388,6 @@ async function buyNow(productId) {
     const data = await check.json();
 
     if (!data.loggedIn) {
-        alert("Please login first");
         window.location.href = "login.html";
         return;
     }
@@ -435,7 +433,7 @@ async function placeOrder() {
         }, 500);
 
     } else {
-        alert(result.message || "Order failed");
+        showToast(result.message || "Order failed", "error");
     }
 }
 function closeModal() {

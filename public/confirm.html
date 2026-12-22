@@ -51,12 +51,13 @@ async function placeOrder() {
         body: JSON.stringify(data)
     });
 
-    const result = await res.json();
-    alert(result.message || "Order request completed");
+    const result = await res.json().catch(() => ({}));
 
     if (res.ok) {
         localStorage.removeItem("checkoutData");
         window.location.href = "order-success.html";
+    } else {
+        showToast(result.message || "Order failed", "error");
     }
 }
 </script>
