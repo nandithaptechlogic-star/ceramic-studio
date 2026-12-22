@@ -57,7 +57,7 @@ function resolvePayment(rawMethod) {
 /**
  * Creates the Express application with an injectable MySQL promise pool.
  */
-function createApp(db = defaultDb) {
+function createApp(db = defaultDb, options = {}) {
     const app = express();
     app.set('trust proxy', 1);
 
@@ -81,6 +81,7 @@ function createApp(db = defaultDb) {
 
     app.use(session({
         secret: config.sessionSecret,
+        store: options.sessionStore,
         resave: false,
         saveUninitialized: false,
         cookie: {

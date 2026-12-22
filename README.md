@@ -155,6 +155,16 @@ erDiagram
 
 ## Deployment
 
+### Vercel (Serverless + Cloud MySQL/MariaDB)
+1. Provision a managed MySQL/MariaDB database (e.g., Aiven, TiDB Cloud, or Railway) and run `database/schema.sql`.
+2. Import the repository into Vercel (`api/index.js` and `vercel.json` are preconfigured, and sessions are persisted in MySQL via `express-mysql-session`).
+3. Set these Environment Variables in Vercel:
+   - `NODE_ENV=production`
+   - `SESSION_SECRET=<long-random-secret>`
+   - `ADMIN_EMAIL=<owner-email>`
+   - `CORS_ORIGINS=https://your-app.vercel.app`
+   - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`
+
 ### Docker
 ```bash
 docker build -t ceramicstudio .
