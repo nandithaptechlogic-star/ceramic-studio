@@ -58,14 +58,20 @@
 
                 <label>Password</label>
 
-                <input
-                    type="password"
-                    id="password"
-                    placeholder="Create password"
-                    required
-                >
+                <div class="password-wrap">
+                    <input
+                        type="password"
+                        id="password"
+                        placeholder="Create password (min 6 chars)"
+                        minlength="6"
+                        required
+                    >
+                    <button type="button" class="toggle-password-btn" id="togglePassword">Show</button>
+                </div>
 
             </div>
+
+            <div id="registerFeedback" class="form-feedback" role="alert"></div>
 
             <button type="submit"
             class="auth-btn">
@@ -104,47 +110,67 @@
 
 <script src="app.js"></script>
 <script>
+const regPasswordInput = document.getElementById("password");
+const regToggleBtn = document.getElementById("togglePassword");
+const regFeedbackEl = document.getElementById("registerFeedback");
+
+regToggleBtn.addEventListener("click", () => {
+    const isHidden = regPasswordInput.type === "password";
+    regPasswordInput.type = isHidden ? "text" : "password";
+    regToggleBtn.textContent = isHidden ? "Hide" : "Show";
+});
+
+function showRegisterFeedback(message, type) {
+    regFeedbackEl.textContent = message;
+    regFeedbackEl.className = `form-feedback ${type}`;
+}
 
 document.getElementById("registerForm")
 .addEventListener("submit", async function(e){
 
     e.preventDefault();
 
-    const full_name =
-        document.getElementById("full_name").value;
+    const full_name = document.getElementById("full_name").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const password = regPasswordInput.value;
 
-    const email =
-        document.getElementById("email").value;
+    const btn = document.querySelector(".auth-btn");
+    btn.disabled = true;
+    btn.textContent = "Creating account...";
+    regFeedbackEl.className = "form-feedback";
 
-    const password =
-        document.getElementById("password").value;
+    try {
+        const response = await fetch(`${API_BASE}/register`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                full_name,
+                email,
+                password
+            })
+        });
 
-    const response = await fetch(`${API_BASE}/register`, {
+        const data = await response.json().catch(() => ({}));
 
-        method: "POST",
+        if (response.ok && data.success) {
+            showRegisterFeedback("Account created! Redirecting to login...", "success");
+            setTimeout(() => {
+                window.location.href = "login.html";
+            }, 600);
+            return;
+        }
 
-        headers: {
-            "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-            full_name,
-            email,
-            password
-        })
-
-    });
-
-    const data = await response.json();
-
-    alert(data.message || "Registration failed");
-
-    if (response.ok && data.success) {
-
-        window.location.href = "login.html";
-
+        showRegisterFeedback(data.message || "Registration failed", "error");
+        btn.disabled = false;
+        btn.textContent = "Create Account";
+    } catch (err) {
+        console.error("Register error:", err);
+        showRegisterFeedback("Unable to connect to the server. Please try again.", "error");
+        btn.disabled = false;
+        btn.textContent = "Create Account";
     }
-
 });
 
 </script>

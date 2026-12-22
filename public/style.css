@@ -1309,3 +1309,52 @@ main.orders-page h1 {
     accent-color: #b46b3b;
     margin: 0;
 }
+
+.form-feedback {
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    display: none;
+}
+
+.form-feedback.error {
+    display: block;
+    background: #fdecea;
+    color: #b42318;
+    border: 1px solid #f5c2c7;
+}
+
+.form-feedback.success {
+    display: block;
+    background: #edf7ed;
+    color: #1e6b34;
+    border: 1px solid #b7dfb9;
+}
+
+.password-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-wrap input {
+    width: 100%;
+    padding-right: 60px;
+}
+
+.toggle-password-btn {
+    position: absolute;
+    right: 10px;
+    background: none;
+    border: none;
+    color: #666;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 6px;
+}
+
+.toggle-password-btn:hover {
+    color: #b46b3b;
+}

@@ -44,14 +44,19 @@
 
                 <label>Password</label>
 
-                <input
-                    type="password"
-                    id="password"
-                    placeholder="Enter your password"
-                    required
-                >
+                <div class="password-wrap">
+                    <input
+                        type="password"
+                        id="password"
+                        placeholder="Enter your password"
+                        required
+                    >
+                    <button type="button" class="toggle-password-btn" id="togglePassword">Show</button>
+                </div>
 
             </div>
+
+            <div id="loginFeedback" class="form-feedback" role="alert"></div>
 
             <button type="submit" class="auth-btn">
                 Login
@@ -87,14 +92,31 @@
 
 <script src="app.js"></script>
 <script>
+const passwordInput = document.getElementById("password");
+const toggleBtn = document.getElementById("togglePassword");
+const feedbackEl = document.getElementById("loginFeedback");
+
+toggleBtn.addEventListener("click", () => {
+    const isHidden = passwordInput.type === "password";
+    passwordInput.type = isHidden ? "text" : "password";
+    toggleBtn.textContent = isHidden ? "Hide" : "Show";
+});
+
+function showLoginFeedback(message, type) {
+    feedbackEl.textContent = message;
+    feedbackEl.className = `form-feedback ${type}`;
+}
+
 document.getElementById("loginForm").addEventListener("submit", async function (e) {
     e.preventDefault();
 
-    const email = document.getElementById("email").value;
-    const password = document.getElementById("password").value;
+    const email = document.getElementById("email").value.trim();
+    const password = passwordInput.value;
 
     const btn = document.querySelector(".auth-btn");
     btn.disabled = true;
+    btn.textContent = "Logging in...";
+    feedbackEl.className = "form-feedback";
 
     try {
         const response = await fetch(`${API_BASE}/login`, {
@@ -104,21 +126,25 @@ document.getElementById("loginForm").addEventListener("submit", async function (
             body: JSON.stringify({ email, password })
         });
 
-        const data = await response.json();
-        alert(data.message || "Login failed");
+        const data = await response.json().catch(() => ({}));
 
         if (response.ok && data.success) {
             localStorage.setItem("user_name", data.customer_name);
-            window.location.href = "index.html";
-            return;
-        } else {
-            btn.disabled = false;
+            showLoginFeedback("Login successful. Redirecting...", "success");
+            const nextParam = new URLSearchParams(window.location.search).get("next");
+            const safeNext = nextParam && /^[a-zA-Z0-9_-]+\.html$/.test(nextParam) ? nextParam : "index.html";
+            window.location.href = safeNext;
             return;
         }
 
-    } catch (err) {
-        console.log(err);
+        showLoginFeedback(data.message || "Invalid email or password", "error");
         btn.disabled = false;
+        btn.textContent = "Login";
+    } catch (err) {
+        console.error("Login error:", err);
+        showLoginFeedback("Unable to connect to the server. Please try again.", "error");
+        btn.disabled = false;
+        btn.textContent = "Login";
     }
 });
 </script>
