@@ -124,12 +124,15 @@ async function loadOrders() {
             ? `${paymentMethod} (${paymentStatus} · ${order.payment_ref})`
             : `${paymentMethod} (${paymentStatus})`;
 
+        const isCancelled = (order.status || "").toLowerCase() === "cancelled";
+        const statusClass = isCancelled ? "order-status cancelled" : "order-status";
+
         container.innerHTML += `
             <div class="order-card">
 
                 <div class="order-header">
                     <h3>Order #${Number(order.order_id)}</h3>
-                    <span class="order-status">${escapeHtml(order.status)}</span>
+                    <span class="${statusClass}">${escapeHtml(order.status)}</span>
                 </div>
 
                 <div class="order-meta">
@@ -147,15 +150,55 @@ async function loadOrders() {
                     <h3>Total: ₹${total}</h3>
                 </div>
 
+                <div class="order-actions">
+                    <button type="button" class="order-action-btn" onclick="reorderItems(${Number(order.order_id)})">Reorder</button>
+                    ${!isCancelled ? `<button type="button" class="order-action-btn danger" onclick="cancelOrder(${Number(order.order_id)})">Cancel Order</button>` : ""}
+                </div>
+
             </div>
         `;
     });
+
+    window._ordersById = Object.fromEntries(orders.map(o => [Number(o.order_id), o]));
 
     document.getElementById("totalOrders").innerText =
         "Orders: " + totalOrders;
 
     document.getElementById("totalSpent").innerText =
         "Total Spent: ₹" + totalSpentAll;
+}
+
+async function cancelOrder(orderId) {
+    if (!confirm(`Cancel Order #${orderId}?`)) return;
+    const res = await fetch(`${API_BASE}/orders/${orderId}/cancel`, {
+        method: "POST",
+        credentials: "include"
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        alert(data.message || "Could not cancel order");
+        return;
+    }
+    showToast(`Order #${orderId} cancelled`);
+    loadOrders();
+}
+
+async function reorderItems(orderId) {
+    const order = window._ordersById?.[orderId];
+    if (!order || !Array.isArray(order.items)) return;
+
+    for (const item of order.items) {
+        await fetch(`${API_BASE}/cart/add`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                product_id: item.product_id,
+                quantity: item.quantity
+            })
+        });
+    }
+    window.location.href = "cart.html";
 }
 
 loadOrders();

@@ -55,6 +55,16 @@
         </p>
     </div>
 
+    <div class="catalog-toolbar">
+        <input type="search" id="catalogSearch" class="catalog-search" placeholder="Search handcrafted ceramics..." oninput="renderFilteredProducts()">
+        <select id="catalogSort" class="catalog-sort" onchange="renderFilteredProducts()" aria-label="Sort products">
+            <option value="featured">Sort: Featured</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="in-stock">Availability: In Stock First</option>
+        </select>
+    </div>
+
     <div class="product-container" id="product-list"></div>
 
    <footer>
@@ -128,6 +138,99 @@ function enableManual() {
 }
 
 let cartMap = {};
+let allProducts = [];
+
+function renderFilteredProducts() {
+    const productList = document.getElementById('product-list');
+    const query = (document.getElementById('catalogSearch')?.value || '').trim().toLowerCase();
+    const sortBy = document.getElementById('catalogSort')?.value || 'featured';
+
+    let list = allProducts.filter((p) => {
+        if (!query) return true;
+        const name = (p.product_name || '').toLowerCase();
+        const desc = (p.description || '').toLowerCase();
+        return name.includes(query) || desc.includes(query);
+    });
+
+    if (sortBy === 'price-asc') {
+        list = [...list].sort((a, b) => Number(a.price) - Number(b.price));
+    } else if (sortBy === 'price-desc') {
+        list = [...list].sort((a, b) => Number(b.price) - Number(a.price));
+    } else if (sortBy === 'in-stock') {
+        list = [...list].sort((a, b) => (Number(b.stock) > 0 ? 1 : 0) - (Number(a.stock) > 0 ? 1 : 0));
+    }
+
+    if (list.length === 0) {
+        productList.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><p>No matching ceramic pieces found.</p></div>';
+        return;
+    }
+
+    let productsHtml = '';
+    list.forEach(product => {
+        const imageSrc = resolveImage(product.image_url);
+        const safeName = escapeHtml(product.product_name || 'Handcrafted Ceramic Piece');
+        const outOfStock = Number(product.stock) <= 0;
+
+        productsHtml += `
+            <div class="product${outOfStock ? ' product-out-of-stock' : ''}" data-product-id="${Number(product.product_id)}">
+                ${outOfStock ? '<span class="stock-badge">Out of Stock</span>' : ''}
+                <img src="${escapeHtml(imageSrc)}" alt="${safeName}" class="product-clickable" onclick="openQuickView(${Number(product.product_id)})" />
+                <p class="product-clickable" onclick="openQuickView(${Number(product.product_id)})">${safeName}</p>
+                <div class="price">₹${Number(product.price) || 0}</div>
+
+                <div class="cart-controls">
+                    ${
+                        outOfStock
+                        ? `<button type="button" class="out-of-stock-btn" disabled>Out of Stock</button>`
+                        : (
+                            cartMap[product.product_id]
+                            ? `
+                                <button onclick="updateCart(${product.product_id}, 'decrease', this)">-</button>
+                                <span>${cartMap[product.product_id]}</span>
+                                <button onclick="updateCart(${product.product_id}, 'increase', this)">+</button>
+                            `
+                            : `
+                                <button onclick="addToCart(${product.product_id}, this)">Add to Cart</button>
+                                <button onclick="buyNow(${product.product_id})">Buy Now</button>
+                            `
+                        )
+                    }
+                </div>
+            </div>
+        `;
+    });
+
+    productList.innerHTML = productsHtml;
+}
+
+function openQuickView(productId) {
+    const product = allProducts.find((p) => Number(p.product_id) === Number(productId));
+    if (!product) return;
+
+    const outOfStock = Number(product.stock) <= 0;
+    const stockEl = document.getElementById('qvStock');
+    document.getElementById('qvImg').src = resolveImage(product.image_url);
+    document.getElementById('qvImg').alt = product.product_name || 'Ceramic piece';
+    document.getElementById('qvTitle').textContent = product.product_name || 'Handcrafted Ceramic Piece';
+    document.getElementById('qvPrice').textContent = `₹${Number(product.price) || 0}`;
+    document.getElementById('qvDesc').textContent = product.description || 'Handcrafted artisan ceramic piece.';
+    stockEl.textContent = outOfStock ? 'Currently Out of Stock' : `${Number(product.stock)} in stock`;
+    stockEl.className = `quick-view-stock${outOfStock ? ' out' : ''}`;
+
+    const actions = document.getElementById('qvActions');
+    actions.innerHTML = outOfStock
+        ? `<button type="button" class="out-of-stock-btn" disabled>Out of Stock</button>`
+        : `
+            <button type="button" class="place-btn" onclick="addToCart(${Number(product.product_id)}); closeQuickView();">Add to Cart</button>
+            <button type="button" class="cancel-btn" onclick="closeQuickView(); buyNow(${Number(product.product_id)});">Buy Now</button>
+        `;
+
+    document.getElementById('quickViewModal').style.display = 'flex';
+}
+
+function closeQuickView() {
+    document.getElementById('quickViewModal').style.display = 'none';
+}
 
 function updateProductCard(productId, quantity) {
     const productEl = document.querySelector(`.product[data-product-id="${productId}"]`);
@@ -178,43 +281,8 @@ async function loadProducts() {
             cartMap[item.product_id] = item.quantity;
         });
 
-        let productsHtml = '';
-
-        products.forEach(product => {
-            const imageSrc = resolveImage(product.image_url);
-            const safeName = escapeHtml(product.product_name || 'Handcrafted Ceramic Piece');
-            const outOfStock = Number(product.stock) <= 0;
-
-            productsHtml += `
-                <div class="product${outOfStock ? ' product-out-of-stock' : ''}" data-product-id="${Number(product.product_id)}">
-                    ${outOfStock ? '<span class="stock-badge">Out of Stock</span>' : ''}
-                    <img src="${escapeHtml(imageSrc)}" alt="${safeName}" />
-                    <p>${safeName}</p>
-                    <div class="price">₹${Number(product.price) || 0}</div>
-
-                    <div class="cart-controls">
-                        ${
-                            outOfStock
-                            ? `<button type="button" class="out-of-stock-btn" disabled>Out of Stock</button>`
-                            : (
-                                cartMap[product.product_id]
-                                ? `
-                                    <button onclick="updateCart(${product.product_id}, 'decrease', this)">-</button>
-                                    <span>${cartMap[product.product_id]}</span>
-                                    <button onclick="updateCart(${product.product_id}, 'increase', this)">+</button>
-                                `
-                                : `
-                                    <button onclick="addToCart(${product.product_id}, this)">Add to Cart</button>
-                                    <button onclick="buyNow(${product.product_id})">Buy Now</button>
-                                `
-                            )
-                        }
-                    </div>
-                </div>
-            `;
-        });
-
-        productList.innerHTML = productsHtml;
+        allProducts = products;
+        renderFilteredProducts();
 
     } catch (err) {
         console.log('LOAD PRODUCTS ERROR:', err);
@@ -442,6 +510,22 @@ function closeModal() {
 
     </div>
 </div>
+</div>
+<div id="quickViewModal" class="modal" onclick="if (event.target === this) closeQuickView()">
+    <div class="modal-content quick-view-modal">
+        <div class="modal-header">
+            <button type="button" onclick="closeQuickView()" class="modal-back-btn">&larr; Close</button>
+            <h2 id="qvTitle">Product Details</h2>
+            <span class="modal-spacer"></span>
+        </div>
+        <div class="quick-view-body">
+            <img id="qvImg" class="quick-view-img" src="" alt="Ceramic piece" />
+            <div class="price" id="qvPrice"></div>
+            <p class="quick-view-desc" id="qvDesc"></p>
+            <p class="quick-view-stock" id="qvStock"></p>
+            <div class="modal-actions" id="qvActions"></div>
+        </div>
+    </div>
 </div>
 </body>
 </html>

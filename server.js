@@ -513,8 +513,60 @@ function createApp(db = defaultDb) {
 
             return res.json(Object.values(orders));
         } catch (err) {
-            console.error('GET /my-orders error:', err.message);
+            log('error', 'GET /my-orders failed', { reqId: req.id, error: err.message });
             return res.status(500).json({ success: false, message: 'Error fetching orders' });
+        }
+    });
+
+    app.post('/orders/:id/cancel', requireAuth, async (req, res) => {
+        const customerId = req.session.customer_id;
+        const orderId = toPositiveInt(req.params.id);
+        if (!orderId) {
+            return res.status(400).json({ success: false, message: 'Invalid order id' });
+        }
+
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            const [orders] = await conn.query(
+                'SELECT order_id, status FROM orders WHERE order_id = ? AND customer_id = ?',
+                [orderId, customerId]
+            );
+            if (orders.length === 0) {
+                await conn.rollback();
+                return res.status(404).json({ success: false, message: 'Order not found' });
+            }
+            if (orders[0].status !== 'placed') {
+                await conn.rollback();
+                return res.status(400).json({ success: false, message: `Cannot cancel an order with status "${orders[0].status}"` });
+            }
+
+            const [items] = await conn.query(
+                'SELECT product_id, quantity FROM order_items WHERE order_id = ?',
+                [orderId]
+            );
+
+            for (const item of items) {
+                await conn.query(
+                    'UPDATE products SET stock = stock + ? WHERE product_id = ?',
+                    [item.quantity, item.product_id]
+                );
+            }
+
+            await conn.query(
+                'UPDATE orders SET status = ? WHERE order_id = ? AND customer_id = ?',
+                ['cancelled', orderId, customerId]
+            );
+
+            await conn.commit();
+            return res.json({ success: true, message: 'Order cancelled', order_id: orderId, status: 'cancelled' });
+        } catch (err) {
+            await conn.rollback();
+            log('error', 'POST /orders/:id/cancel failed', { reqId: req.id, error: err.message });
+            return res.status(500).json({ success: false, message: 'Failed to cancel order' });
+        } finally {
+            conn.release();
         }
     });
 

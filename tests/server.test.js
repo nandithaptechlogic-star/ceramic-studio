@@ -96,12 +96,29 @@ function createMockDb() {
                 name: params[1],
                 phone: params[2],
                 address: params[3],
+                status: 'placed',
                 total_amount: params[4],
                 payment_method: params[5] || 'cod',
                 payment_status: params[6] || 'pending',
                 payment_ref: params[7] || null
             });
             return [{ insertId: orderId }];
+        }
+        if (sql === 'SELECT order_id, status FROM orders WHERE order_id = ? AND customer_id = ?') {
+            return [state.orders.filter((o) => o.order_id === params[0] && o.customer_id === params[1])];
+        }
+        if (sql === 'SELECT product_id, quantity FROM order_items WHERE order_id = ?') {
+            return [state.orderItems.filter((oi) => oi.order_id === params[0])];
+        }
+        if (sql === 'UPDATE products SET stock = stock + ? WHERE product_id = ?') {
+            const prod = state.products.find((p) => p.product_id === params[1]);
+            if (prod) prod.stock += params[0];
+            return [{}];
+        }
+        if (sql === 'UPDATE orders SET status = ? WHERE order_id = ? AND customer_id = ?') {
+            const order = state.orders.find((o) => o.order_id === params[1] && o.customer_id === params[2]);
+            if (order) order.status = params[0];
+            return [{}];
         }
         if (sql.startsWith('INSERT INTO order_items (order_id, product_id, quantity) VALUES ?')) {
             for (const [orderId, productId, quantity] of params[0]) {
@@ -356,5 +373,21 @@ describe('CeramicStudio API', () => {
             })
         });
         assert.equal(overStockRes.status, 400);
+
+        const stockBeforeCancel = mockDb.state.products[0].stock;
+        const cancelRes = await fetch(`${baseUrl}/orders/2/cancel`, {
+            method: 'POST',
+            headers: { Cookie: cookie }
+        });
+        assert.equal(cancelRes.status, 200);
+        const cancelBody = await cancelRes.json();
+        assert.equal(cancelBody.status, 'cancelled');
+        assert.equal(mockDb.state.products[0].stock, stockBeforeCancel + 2);
+
+        const doubleCancelRes = await fetch(`${baseUrl}/orders/2/cancel`, {
+            method: 'POST',
+            headers: { Cookie: cookie }
+        });
+        assert.equal(doubleCancelRes.status, 400);
     });
 });
