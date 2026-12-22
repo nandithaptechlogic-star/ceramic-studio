@@ -1,7 +1,7 @@
 {
   "name": "ceramicstudio",
   "version": "1.0.0",
-  "description": "",
+  "description": "Full-stack artisan pottery e-commerce web application built with Node.js, Express 5, and MariaDB/MySQL.",
   "main": "server.js",
   "scripts": {
     "test": "node --test",
