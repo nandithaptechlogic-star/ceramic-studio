@@ -132,7 +132,8 @@ document.getElementById("loginForm").addEventListener("submit", async function (
             localStorage.setItem("user_name", data.customer_name);
             showLoginFeedback("Login successful. Redirecting...", "success");
             const nextParam = new URLSearchParams(window.location.search).get("next");
-            const safeNext = nextParam && /^[a-zA-Z0-9_-]+\.html$/.test(nextParam) ? nextParam : "index.html";
+            const defaultDest = data.role === "admin" ? "admin.html" : "index.html";
+            const safeNext = nextParam && /^[a-zA-Z0-9_-]+\.html$/.test(nextParam) ? nextParam : defaultDest;
             window.location.href = safeNext;
             return;
         }

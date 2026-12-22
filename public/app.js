@@ -108,12 +108,24 @@ async function initHeader() {
         const data = await res.json();
         if (data.loggedIn) {
             if (data.role === 'admin') {
-                const navList = header.querySelector('nav ul');
-                if (navList && !navList.querySelector('a[href="./admin.html"]')) {
-                    const li = document.createElement('li');
-                    li.innerHTML = '<a href="./admin.html">Store Admin</a>';
-                    navList.appendChild(li);
+                const nav = header.querySelector('nav');
+                if (nav) {
+                    nav.innerHTML = `
+                        <ul>
+                            <li><a href="./admin.html">Dashboard</a></li>
+                            <li><a href="./index.html">Storefront</a></li>
+                        </ul>
+                    `;
                 }
+                const userAccount = document.getElementById('userAccount');
+                if (userAccount) {
+                    userAccount.innerHTML = `
+                        <span class="admin-badge">Store Admin</span>
+                        <span class="welcome-user">${escapeHtml(data.customer_name)}</span>
+                        <button type="button" onclick="logoutUser()" class="account-btn" style="cursor:pointer;">Logout</button>
+                    `;
+                }
+                return;
             }
             const userAccount = document.getElementById('userAccount');
             if (userAccount) {
