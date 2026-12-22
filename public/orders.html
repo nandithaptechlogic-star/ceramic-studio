@@ -80,6 +80,16 @@ async function loadOrders() {
     const container = document.getElementById("ordersContainer");
     container.innerHTML = "";
 
+    if (!Array.isArray(orders) || orders.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <p>You haven't placed any orders yet.</p>
+                <a href="index.html#product-list" class="checkout-primary-btn" style="text-decoration:none;display:inline-block;">Browse Collection</a>
+            </div>
+        `;
+        return;
+    }
+
     let totalOrders = orders.length;
     let totalSpentAll = 0;
 

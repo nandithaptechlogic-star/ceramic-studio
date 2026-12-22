@@ -495,5 +495,78 @@ describe('CeramicStudio API', () => {
         });
         assert.equal(addProdRes.status, 201);
         assert.equal(mockDb.state.products.length, 2);
+
+        const badProdRes = await fetch(`${baseUrl}/admin/products`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            body: JSON.stringify({
+                product_name: 'Invalid Item',
+                description: 'Bad price',
+                price: -10,
+                stock: 5
+            })
+        });
+        assert.equal(badProdRes.status, 400);
+
+        const updateProdRes = await fetch(`${baseUrl}/admin/products/2`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            body: JSON.stringify({ price: 499, stock: 12 })
+        });
+        assert.equal(updateProdRes.status, 200);
+        assert.equal(mockDb.state.products[1].price, 499);
+        assert.equal(mockDb.state.products[1].stock, 12);
+
+        const badStatusRes = await fetch(`${baseUrl}/admin/orders/1/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            body: JSON.stringify({ status: 'unknown_status' })
+        });
+        assert.equal(badStatusRes.status, 400);
+    });
+
+    it('enforces auth boundaries, logout, and cross-customer order isolation', async () => {
+        const unauthEndpoints = [
+            { method: 'GET', path: '/cart' },
+            { method: 'GET', path: '/my-orders' },
+            { method: 'GET', path: '/admin/overview' },
+            { method: 'POST', path: '/cart/add' },
+            { method: 'POST', path: '/order/place' },
+            { method: 'POST', path: '/orders/1/cancel' }
+        ];
+        for (const ep of unauthEndpoints) {
+            const res = await fetch(`${baseUrl}${ep.path}`, {
+                method: ep.method,
+                headers: { 'Content-Type': 'application/json' },
+                body: ep.method === 'POST' ? '{}' : undefined
+            });
+            assert.equal(res.status, 401, `${ep.method} ${ep.path} should require auth`);
+        }
+
+        const otherLogin = await fetch(`${baseUrl}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'NEW@example.com', password: 'password123' })
+        });
+        assert.equal(otherLogin.status, 200);
+        const otherCookie = otherLogin.headers.get('set-cookie').split(';')[0];
+
+        const crossCancel = await fetch(`${baseUrl}/orders/1/cancel`, {
+            method: 'POST',
+            headers: { Cookie: otherCookie }
+        });
+        assert.equal(crossCancel.status, 404);
+
+        const logoutRes = await fetch(`${baseUrl}/logout`, {
+            method: 'POST',
+            headers: { Cookie: otherCookie }
+        });
+        assert.equal(logoutRes.status, 200);
+
+        const sessionAfterLogout = await fetch(`${baseUrl}/session`, {
+            headers: { Cookie: otherCookie }
+        });
+        const sessionBody = await sessionAfterLogout.json();
+        assert.equal(sessionBody.loggedIn, false);
     });
 });
