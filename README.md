@@ -15,6 +15,17 @@ An end-to-end e-commerce web application for browsing handcrafted ceramics, mana
 
 ---
 
+## Team Members (Batch 43 — BMSIT&M)
+
+| Name | USN |
+| :--- | :--- |
+| **Nanditha P** | `1TD24CS172` |
+| **Suma Lamani** | `1TD24CS296` |
+| **Aishwarya** | `1BY25CS403` |
+| **Radhika** | `1BY24CS223` |
+
+---
+
 ## System Architecture
 
 ```mermaid
