@@ -137,6 +137,20 @@ function renderAdminOrders() {
             .map((i) => `${escapeHtml(i.product_name)} x${Number(i.quantity)}`)
             .join(', ');
         const payLabel = `${(order.payment_method || 'cod').toUpperCase()} (${(order.payment_status || 'pending').toUpperCase()})`;
+        const isCancelled = order.status === 'cancelled';
+        const statusBadgeClass = isCancelled ? 'order-status cancelled' : 'order-status';
+        const fulfillmentControls = isCancelled
+            ? `<span class="${statusBadgeClass}">CANCELLED</span>`
+            : `
+                <span class="${statusBadgeClass}">${escapeHtml((order.status || 'placed').toUpperCase())}</span>
+                <select id="status-${Number(order.order_id)}" aria-label="Fulfillment status">
+                    ${['packed', 'shipped', 'delivered'].map((st) =>
+                        `<option value="${st}" ${order.status === st ? 'selected' : ''}>${st.toUpperCase()}</option>`
+                    ).join('')}
+                </select>
+                <button type="button" class="order-action-btn" onclick="updateOrderStatus(${Number(order.order_id)})">Update</button>
+            `;
+
         return `
             <div class="admin-row-card">
                 <div class="admin-row-info">
@@ -146,12 +160,7 @@ function renderAdminOrders() {
                     <span><b>Payment:</b> ${escapeHtml(payLabel)} | <b>Address:</b> ${escapeHtml(order.address)}</span>
                 </div>
                 <div class="admin-row-controls">
-                    <select id="status-${Number(order.order_id)}" aria-label="Order status">
-                        ${['placed', 'packed', 'shipped', 'delivered', 'cancelled'].map((st) =>
-                            `<option value="${st}" ${order.status === st ? 'selected' : ''}>${st.toUpperCase()}</option>`
-                        ).join('')}
-                    </select>
-                    <button type="button" class="order-action-btn" onclick="updateOrderStatus(${Number(order.order_id)})">Save</button>
+                    ${fulfillmentControls}
                 </div>
             </div>
         `;

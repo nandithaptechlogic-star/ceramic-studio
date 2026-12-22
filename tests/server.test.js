@@ -520,9 +520,16 @@ describe('CeramicStudio API', () => {
         const badStatusRes = await fetch(`${baseUrl}/admin/orders/1/status`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
-            body: JSON.stringify({ status: 'unknown_status' })
+            body: JSON.stringify({ status: 'cancelled' })
         });
         assert.equal(badStatusRes.status, 400);
+
+        const cancelledOrderUpdateRes = await fetch(`${baseUrl}/admin/orders/2/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            body: JSON.stringify({ status: 'packed' })
+        });
+        assert.equal(cancelledOrderUpdateRes.status, 400);
     });
 
     it('enforces auth boundaries, logout, and cross-customer order isolation', async () => {

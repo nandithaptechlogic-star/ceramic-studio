@@ -654,10 +654,10 @@ function createApp(db = defaultDb) {
     app.post('/admin/orders/:id/status', requireAdmin, async (req, res) => {
         const orderId = toPositiveInt(req.params.id);
         const status = typeof req.body.status === 'string' ? req.body.status.trim().toLowerCase() : '';
-        const allowedStatuses = new Set(['placed', 'packed', 'shipped', 'delivered', 'cancelled']);
+        const allowedStatuses = new Set(['packed', 'shipped', 'delivered']);
 
         if (!orderId || !allowedStatuses.has(status)) {
-            return res.status(400).json({ success: false, message: 'Valid order_id and status are required' });
+            return res.status(400).json({ success: false, message: 'Admin can only update status to packed, shipped, or delivered' });
         }
 
         const conn = await db.getConnection();
@@ -674,11 +674,9 @@ function createApp(db = defaultDb) {
             }
 
             const current = orders[0];
-            if (status === 'cancelled' && current.status !== 'cancelled') {
-                const [items] = await conn.query('SELECT product_id, quantity FROM order_items WHERE order_id = ?', [orderId]);
-                for (const item of items) {
-                    await conn.query('UPDATE products SET stock = stock + ? WHERE product_id = ?', [item.quantity, item.product_id]);
-                }
+            if (current.status === 'cancelled') {
+                await conn.rollback();
+                return res.status(400).json({ success: false, message: 'Cannot update a cancelled order' });
             }
 
             const nextPaymentStatus = status === 'delivered' && current.payment_method === 'cod'
