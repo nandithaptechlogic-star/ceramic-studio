@@ -1051,3 +1051,143 @@ main.orders-page h1 {
 .manual-btn:hover {
     background: #555;
 }
+
+
+.cart-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+}
+
+.cart-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.empty-state {
+    background: #fff;
+    padding: 36px 28px;
+    border-radius: 12px;
+    text-align: center;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+}
+
+.empty-state p {
+    color: #555;
+    margin-bottom: 18px;
+    font-size: 16px;
+}
+
+.checkout-primary-btn {
+    margin-top: 12px;
+    padding: 12px 24px;
+    background: #b46b3b;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.25s;
+}
+
+.checkout-primary-btn:hover {
+    background: #9a582e;
+}
+
+.location-choice {
+    margin-bottom: 18px;
+    text-align: center;
+}
+
+.location-choice-title {
+    margin-bottom: 10px;
+    font-weight: 600;
+    color: #333;
+    font-size: 14px;
+}
+
+.confirm-summary {
+    margin-bottom: 22px;
+    line-height: 1.8;
+    color: #333;
+}
+
+.success-box {
+    text-align: center;
+}
+
+.success-icon {
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background: #f5ebe3;
+    color: #b46b3b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.success-badge {
+    color: #b46b3b;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.success-copy {
+    color: #555;
+    margin-bottom: 8px;
+    line-height: 1.5;
+}
+
+.success-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 24px;
+}
+
+.success-actions .auth-btn {
+    width: auto;
+    padding: 12px 22px;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.success-actions .switch-auth-btn {
+    text-decoration: none;
+    display: inline-block;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.modal-header h2 {
+    margin: 0;
+}
+
+.modal-back-btn {
+    background: none;
+    border: none;
+    font-size: 16px;
+    cursor: pointer;
+    color: #333;
+}
+
+.modal-spacer {
+    width: 40px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}

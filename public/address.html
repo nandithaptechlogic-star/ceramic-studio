@@ -15,7 +15,7 @@
         <h1>DELIVERY DETAILS</h1>
 
         <p class="auth-subtitle">Enter your shipping information</p>
-        <div id="locationChoice" style="margin-bottom:15px; text-align:center;"></div>
+        <div id="locationChoice" class="location-choice"></div>
         <form id="addressForm">
 
             <div class="input-group">
@@ -126,15 +126,15 @@ window.onload = function () {
 
     if (gps && box) {
         box.innerHTML = `
-            <p style="margin-bottom:10px;font-weight:bold;">
+            <p class="location-choice-title">
                 Saved location available
             </p>
 
-            <button type="button" onclick="useGPS()">
+            <button type="button" class="gps-btn" onclick="useGPS()">
                 Use Current Location
             </button>
 
-            <button type="button" onclick="enableManual()">
+            <button type="button" class="manual-btn" onclick="enableManual()">
                 Enter Manually
             </button>
         `;
@@ -159,7 +159,7 @@ async function useGPS() {
 
     addressField.style.border = "2px solid green";
 
-    showToast("Address detected successfully ✔️");
+    showToast("Delivery address detected.");
 }
 function manualMode() {
 
@@ -170,7 +170,7 @@ function manualMode() {
 
     addressField.style.border = "2px solid orange";
 
-    showToast("Please enter your delivery address ✍️");
+    showToast("Enter your delivery address.");
 }
 const enableManual = manualMode;
 async function getAddressFromCoords(lat, lng) {

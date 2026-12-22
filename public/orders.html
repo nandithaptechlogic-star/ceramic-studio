@@ -65,8 +65,12 @@ async function loadOrders() {
     });
 
     if (!res.ok) {
-        document.getElementById("ordersContainer").innerHTML =
-            "<p>Please login to view orders</p>";
+        document.getElementById("ordersContainer").innerHTML = `
+            <div class="empty-state">
+                <p>Please log in to view your orders.</p>
+                <a href="login.html" class="checkout-primary-btn" style="text-decoration:none;display:inline-block;">Log In</a>
+            </div>
+        `;
         return;
     }
 

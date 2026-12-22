@@ -49,6 +49,8 @@ async function logoutUser() {
     window.location.href = '/?logout=success';
 }
 
+const CART_ICON_SVG = `<svg class="cart-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>`;
+
 async function initHeader() {
     const header = document.getElementById('siteHeader') || document.querySelector('header');
     if (!header) return;
@@ -66,7 +68,7 @@ async function initHeader() {
         <div class="user-account" id="userAccount">
             <a href="login.html" class="account-btn">Log In</a>
             <a href="register.html" class="account-btn register-btn">Register</a>
-            <a href="cart.html" class="cart-btn">🛒 <span id="cartCount">0</span></a>
+            <a href="cart.html" class="cart-btn" aria-label="Shopping cart">${CART_ICON_SVG}<span id="cartCount">0</span></a>
         </div>
     `;
 
@@ -80,7 +82,7 @@ async function initHeader() {
                 userAccount.innerHTML = `
                     <span class="welcome-user">Welcome, ${escapeHtml(data.customer_name)}</span>
                     <button type="button" onclick="logoutUser()" class="account-btn" style="cursor:pointer;">Logout</button>
-                    <a href="cart.html" class="cart-btn">🛒 <span id="cartCount">0</span></a>
+                    <a href="cart.html" class="cart-btn" aria-label="Shopping cart">${CART_ICON_SVG}<span id="cartCount">0</span></a>
                 `;
             }
             const countRes = await fetch(`${API_BASE}/cart/count`, { credentials: 'include' });
