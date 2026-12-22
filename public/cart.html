@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="icon" type="image/png" href="logo.png">
     <meta charset="UTF-8">
     <title>Your Cart</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+<header id="siteHeader"></header>
 
 <div class="cart-page">
 
@@ -17,96 +20,99 @@
 
 </div>
 
+<script src="app.js"></script>
 <script>
-async function loadCart() {
+
+async function checkLoginAndLoadCart() {
     try {
-        const response = await fetch('http://localhost:3000/cart', {
+        const res = await fetch(`${API_BASE}/cart`, {
             credentials: 'include'
         });
 
-        if (!response.ok) {
-            throw new Error("Failed to load cart");
-        }
-
-        const cart = await response.json();
-        let total = 0;
-
-        const container = document.getElementById("cartItems");
-        container.innerHTML = "";
-
-        if (!Array.isArray(cart) || cart.length === 0) {
-            container.innerHTML = "<p>Cart is empty</p>";
+        if (res.status === 401) {
+            window.location.href = "login.html";
             return;
         }
 
-        let html = "";
+        if (!res.ok) {
+            throw new Error("Cart failed");
+        }
 
-cart.forEach(item => {
+        const cart = await res.json();
+        renderCart(cart);
 
-    total += item.price * item.quantity;
-
-    let imageSrc = "";
-
-    if (!item.image_url) {
-        imageSrc = "https://via.placeholder.com/150";
-    } 
-    else if (
-        item.image_url.startsWith("http://") ||
-        item.image_url.startsWith("https://")
-    ) {
-        imageSrc = item.image_url;
-    } 
-    else {
-        imageSrc = imageSrc = `http://localhost:3000${item.image_url}`;
-    }
-
-    html += `
-    <div class="cart-item">
-
-        <img src="${imageSrc}">
-
-        <div class="cart-details">
-
-            <h3>${item.product_name}</h3>
-            <p>₹${item.price}</p>
-
-            <div class="cart-controls">
-
-                <button onclick="updateCart(${item.product_id}, 'decrease')">-</button>
-
-                <span>${item.quantity}</span>
-
-                <button onclick="updateCart(${item.product_id}, 'increase')">+</button>
-                 <button onclick="goToAddress(${item.product_id})">
-        Buy Now
-    </button>
-            </div>
-
-        </div>
-
-    </div>
-    `;
-});
-container.innerHTML = html;
-        document.getElementById("cartSummary").innerHTML = `
-    <h2>Total: ₹${total}</h2>
-    <button onclick="window.location.href='address.html'"
-    style="margin-top:10px;padding:10px 20px;background:green;color:white;border:none;border-radius:6px;">
-    Proceed to Checkout
-    </button>
-`;
-    } catch (error) {
-        console.log(error);
+    } catch (err) {
+        console.log(err);
         document.getElementById("cartItems").innerHTML =
             "<p>Failed to load cart</p>";
     }
 }
 
-loadCart();
+function renderCart(cart) {
+
+    let total = 0;
+    const container = document.getElementById("cartItems");
+    container.innerHTML = "";
+
+    if (!Array.isArray(cart) || cart.length === 0) {
+        container.innerHTML = "<p>Cart is empty</p>";
+        document.getElementById("cartSummary").innerHTML = "";
+        return;
+    }
+
+    let html = "";
+
+    cart.forEach(item => {
+
+        total += item.price * item.quantity;
+
+        const imageSrc = resolveImage(item.image_url);
+        const safeName = escapeHtml(item.product_name);
+
+        html += `
+        <div class="cart-item">
+
+            <img src="${escapeHtml(imageSrc)}" alt="${safeName}">
+
+            <div class="cart-details">
+
+                <h3>${safeName}</h3>
+                <p>₹${Number(item.price) || 0}</p>
+
+                <div class="cart-controls">
+
+                    <button onclick="updateCart(${Number(item.product_id)}, 'decrease')">-</button>
+
+                    <span>${Number(item.quantity) || 0}</span>
+
+                    <button onclick="updateCart(${Number(item.product_id)}, 'increase')">+</button>
+
+                    <button onclick="goToAddress(${Number(item.product_id)})">
+                        Buy Now
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+        `;
+    });
+
+    container.innerHTML = html;
+
+    document.getElementById("cartSummary").innerHTML = `
+        <h2>Total: ₹${total}</h2>
+        <button onclick="window.location.href='address.html'"
+        style="margin-top:10px;padding:10px 20px;background:green;color:white;border:none;border-radius:6px;">
+        Proceed to Checkout
+        </button>
+    `;
+}
 
 async function updateCart(productId, action) {
     try {
-        const response = await fetch('http://localhost:3000/cart/update', {
+        const response = await fetch(`${API_BASE}/cart/update`, {
             method: 'POST',
             credentials: 'include',
             headers: {
@@ -118,23 +124,37 @@ async function updateCart(productId, action) {
             })
         });
 
-        if (!response.ok) {
-            const text = await response.text();
-            alert(text);
+        if (response.status === 401) {
+            window.location.href = "login.html";
             return;
         }
 
-        loadCart(); // refresh UI after update
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            alert(errData.message || "Cart update failed");
+            return;
+        }
+
+        checkLoginAndLoadCart();
 
     } catch (error) {
         console.log(error);
         alert("Cart update failed");
     }
-}function goToAddress(productId) {
+}
+
+function goToAddress(productId) {
     window.location.href = `address.html?product_id=${productId}`;
 }
 
-</script>
+checkLoginAndLoadCart();
 
+window.addEventListener("pageshow", function (event) {
+    if (event.persisted) {
+        checkLoginAndLoadCart();
+    }
+});
+
+</script>
 </body>
 </html>

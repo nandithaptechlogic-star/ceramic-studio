@@ -3,16 +3,17 @@
 
 <head>
     <meta charset="UTF-8">
-
+<link rel="icon" type="image/png" href="logo.png">
     <meta name="viewport"
     content="width=device-width, initial-scale=1.0">
 
     <title>Login - Ceramic Studio</title>
-
-    <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css">
 </head>
 
 <body>
+
+<header id="siteHeader"></header>
 
 <div class="auth-container">
 
@@ -84,6 +85,7 @@
 
 </div>
 
+<script src="app.js"></script>
 <script>
 document.getElementById("loginForm").addEventListener("submit", async function (e) {
     e.preventDefault();
@@ -95,25 +97,22 @@ document.getElementById("loginForm").addEventListener("submit", async function (
     btn.disabled = true;
 
     try {
-        const response = await fetch("http://localhost:3000/login", {
+        const response = await fetch(`${API_BASE}/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
             body: JSON.stringify({ email, password })
         });
 
-       const data = await response.json();
+        const data = await response.json();
+        alert(data.message || "Login failed");
 
-alert(data.message);
-
-if (data.message === "Login successful") {
-
-    localStorage.setItem("user_name", data.customer_name);
-
-} else {
-    btn.disabled = false;
-    return;
-}
+        if (response.ok && data.success) {
+            localStorage.setItem("user_name", data.customer_name);
+        } else {
+            btn.disabled = false;
+            return;
+        }
 
         if (!navigator.geolocation) {
             window.location.href = "index.html";

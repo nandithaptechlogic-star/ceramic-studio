@@ -10,18 +10,7 @@
 
 <body>
 
-<header>
-
-    <div class="logo">CERAMIC STUDIO</div>
-
-   <nav>
-    <ul>
-        <li><a href="./index.html">Home</a></li>
-        <li><a href="./index.html#product-list">Shop</a></li>
-    </ul>
-</nav>
-
-</header>
+<header id="siteHeader"></header>
 
 <main class="orders-page">
 
@@ -66,11 +55,12 @@
 
 </main>
 
+<script src="app.js"></script>
 <script>
 
 async function loadOrders() {
 
-    const res = await fetch("http://localhost:3000/my-orders", {
+    const res = await fetch(`${API_BASE}/my-orders`, {
         credentials: "include"
     });
 
@@ -101,17 +91,18 @@ async function loadOrders() {
 
             totalSpentAll += item.price * item.quantity;
 
-            let imageSrc = resolveImage(item?.image_url);
+            const imageSrc = resolveImage(item?.image_url, "https://via.placeholder.com/80");
+            const safeProductName = escapeHtml(item.product_name);
 
             itemsHTML += `
                 <div class="order-item">
 
-                    <img src="${imageSrc}" class="order-img" />
+                    <img src="${escapeHtml(imageSrc)}" alt="${safeProductName}" class="order-img" />
 
                     <div class="order-info">
-                        <p><b>${item.product_name}</b></p>
-                        <p>Qty: ${item.quantity}</p>
-                        <p>₹${item.price}</p>
+                        <p><b>${safeProductName}</b></p>
+                        <p>Qty: ${Number(item.quantity) || 0}</p>
+                        <p>₹${Number(item.price) || 0}</p>
                     </div>
 
                 </div>
@@ -126,14 +117,14 @@ async function loadOrders() {
             <div class="order-card">
 
                 <div class="order-header">
-                    <h3>Order #${order.order_id}</h3>
-                    <span class="order-status">${order.status}</span>
+                    <h3>Order #${Number(order.order_id)}</h3>
+                    <span class="order-status">${escapeHtml(order.status)}</span>
                 </div>
 
                 <div class="order-meta">
-                    <p><b>Date:</b> ${orderDate}</p>
+                    <p><b>Date:</b> ${escapeHtml(orderDate)}</p>
                     <p><b>Items:</b> ${itemCount}</p>
-                    <p><b>Address:</b> ${order.address}</p>
+                    <p><b>Address:</b> ${escapeHtml(order.address)}</p>
                 </div>
 
                 <div class="items">
@@ -153,23 +144,6 @@ async function loadOrders() {
 
     document.getElementById("totalSpent").innerText =
         "Total Spent: ₹" + totalSpentAll;
-}
-
-function resolveImage(img) {
-
-    if (!img || typeof img !== "string") {
-        return "https://via.placeholder.com/80";
-    }
-
-    if (img.startsWith("http://") || img.startsWith("https://")) {
-        return img;
-    }
-
-    if (img.startsWith("/images/")) {
-        return `http://localhost:3000${img}`;
-    }
-
-    return `http://localhost:3000/images/${img}`;
 }
 
 loadOrders();

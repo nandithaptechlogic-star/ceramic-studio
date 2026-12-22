@@ -21,8 +21,6 @@
             <li><a href="./index.html">Home</a></li>
             <li><a href="#product-list">Shop</a></li>
             <li><a href="orders.html">My Orders</a></li>
-            <li><a href="#">About</a></li>
-            <li><a href="#">Gift Card</a></li>
             <li><a href="#map">Contact</a></li>
             </ul>
 </nav>
@@ -75,6 +73,7 @@
 
 </main>
 
+<script src="app.js"></script>
 <script>
 function fillName() {
     const name = localStorage.getItem("user_name");
@@ -126,59 +125,80 @@ function enableManual() {
     addressField.focus();
     addressField.style.border = "2px solid orange";
 }
+
+let cartMap = {};
+
+function updateProductCard(productId, quantity) {
+    const productEl = document.querySelector(`.product[data-product-id="${productId}"]`);
+    if (!productEl) return;
+
+    const controlHtml = quantity > 0
+        ? `
+            <button onclick="updateCart(${productId}, 'decrease', this)">-</button>
+            <span>${quantity}</span>
+            <button onclick="updateCart(${productId}, 'increase', this)">+</button>
+          `
+        : `
+            <button onclick="addToCart(${productId}, this)">Add to Cart</button>
+            <button onclick="buyNow(${productId})">Buy Now</button>
+          `;
+
+    productEl.querySelector('.cart-controls').innerHTML = controlHtml;
+}
+
 async function loadProducts() {
     try {
+        const productList = document.getElementById('product-list');
+        productList.innerHTML = '<p>Loading products...</p>';
 
-        const response = await fetch('http://localhost:3000/products');
-        const products = await response.json();
+        const [productsRes, cartResponse] = await Promise.all([
+            fetch(`${API_BASE}/products`),
+            fetch(`${API_BASE}/cart`, {
+                credentials: 'include'
+            })
+        ]);
+
+        if (!productsRes.ok) throw new Error('Failed to load products');
+
+        const products = await productsRes.json();
 
         let cartItems = [];
-
-        const cartResponse = await fetch('http://localhost:3000/cart', {
-            credentials: 'include'
-        });
-
         if (cartResponse.ok) {
             try {
                 cartItems = await cartResponse.json();
             } catch (e) {
-                console.log("Cart JSON error:", e);
+                console.log('Cart JSON error:', e);
                 cartItems = [];
             }
         }
 
-        const cartMap = {};
+        cartMap = {};
         cartItems.forEach(item => {
             cartMap[item.product_id] = item.quantity;
         });
 
-        const productList = document.getElementById('product-list');
-        productList.innerHTML = "";
+        let productsHtml = '';
 
         products.forEach(product => {
+            const imageSrc = resolveImage(product.image_url);
+            const safeName = escapeHtml(product.product_name || 'No Name');
 
-           let imageSrc = product.image_url;
-
-if (imageSrc && !imageSrc.startsWith("http")) {
-    imageSrc = `http://localhost:3000${imageSrc}`;
-}
-
-            productList.innerHTML += `
-                <div class="product">
-                    <img src="${imageSrc}" />
-                    <p>${product.product_name || "No Name"}</p>
-                    <div class="price">₹${product.price || 0}</div>
+            productsHtml += `
+                <div class="product" data-product-id="${Number(product.product_id)}">
+                    <img src="${escapeHtml(imageSrc)}" alt="${safeName}" />
+                    <p>${safeName}</p>
+                    <div class="price">₹${Number(product.price) || 0}</div>
 
                     <div class="cart-controls">
                         ${
                             cartMap[product.product_id]
                             ? `
-                                <button onclick="updateCart(${product.product_id}, 'decrease')">-</button>
+                                <button onclick="updateCart(${product.product_id}, 'decrease', this)">-</button>
                                 <span>${cartMap[product.product_id]}</span>
-                                <button onclick="updateCart(${product.product_id}, 'increase')">+</button>
+                                <button onclick="updateCart(${product.product_id}, 'increase', this)">+</button>
                             `
                             : `
-                                <button onclick="addToCart(${product.product_id})">Add to Cart</button>
+                                <button onclick="addToCart(${product.product_id}, this)">Add to Cart</button>
                                 <button onclick="buyNow(${product.product_id})">Buy Now</button>
                             `
                         }
@@ -187,38 +207,24 @@ if (imageSrc && !imageSrc.startsWith("http")) {
             `;
         });
 
+        productList.innerHTML = productsHtml;
+
     } catch (err) {
-        console.log("LOAD PRODUCTS ERROR:", err);
+        console.log('LOAD PRODUCTS ERROR:', err);
+        document.getElementById('product-list').innerHTML = '<p>Unable to load products.</p>';
     }
 }
 
 loadProducts();
 
 
-async function checkSession() {
-
-    const res = await fetch('http://localhost:3000/session', {
-        credentials: 'include'
-    });
-
-    const data = await res.json();
-
-    if (data.loggedIn) {
-        document.getElementById("userAccount").innerHTML = `
-            <span>Welcome, ${data.customer_name}</span>
-            <a href="/logout">Logout</a>
-            <a href="cart.html">🛒 <span id="cartCount">0</span></a>
-        `;
-        updateCartCount();
+async function addToCart(productId, button) {
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Adding...';
     }
-}
 
-checkSession();
-
-
-async function addToCart(productId) {
-
-    const res = await fetch('http://localhost:3000/cart/add', {
+    const res = await fetch(`${API_BASE}/cart/add`, {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -230,29 +236,38 @@ async function addToCart(productId) {
         })
     });
 
-    const text = await res.text();
+    let data = {};
+    try {
+        data = await res.json();
+    } catch (e) {
+        console.log('Add to cart response parse error:', e);
+    }
 
     if (res.status === 401) {
-        alert("Please login first");
-        window.location.href = "login.html";
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Add to Cart';
+        }
+        alert('Please login first');
+        window.location.href = 'login.html';
         return;
     }
 
     if (!res.ok) {
-        console.log(text);
-        alert(text);
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Add to Cart';
+        }
+        alert(data.message || 'Error adding to cart');
         return;
     }
 
-    alert(text);
-
+    cartMap[productId] = 1;
+    updateProductCard(productId, 1);
     updateCartCount();
-    loadProducts();
-}
-
-async function updateCart(productId, action) {
-
-    const res = await fetch('http://localhost:3000/cart/update', {
+} 
+async function updateCart(productId, action, button) {
+    const res = await fetch(`${API_BASE}/cart/update`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -264,13 +279,19 @@ async function updateCart(productId, action) {
 
     if (!res.ok) return;
 
+    const currentQty = cartMap[productId] || 0;
+    const newQty = action === 'increase'
+        ? currentQty + 1
+        : Math.max(currentQty - 1, 0);
+
+    cartMap[productId] = newQty;
+    updateProductCard(productId, newQty);
     updateCartCount();
-    loadProducts();
 }
 
 
 async function updateCartCount() {
-    const res = await fetch('http://localhost:3000/cart/count', {
+    const res = await fetch(`${API_BASE}/cart/count`, {
         credentials: 'include'
     });
 
@@ -282,7 +303,7 @@ async function updateCartCount() {
 let selectedProductId = null;
 async function buyNow(productId) {
 
-    const check = await fetch('http://localhost:3000/session', {
+    const check = await fetch(`${API_BASE}/session`, {
         credentials: 'include'
     });
 
@@ -300,16 +321,13 @@ async function buyNow(productId) {
 
     setTimeout(fillName, 100);
 }
-function closeModal() {
-    document.getElementById("addressModal").style.display = "none";
-}
 async function placeOrder() {
 
     const name = document.getElementById("name").value;
     const phone = document.getElementById("phone").value;
     const address = document.getElementById("address").value;
 
-    const res = await fetch("http://localhost:3000/buy-now", {
+    const res = await fetch(`${API_BASE}/buy-now`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -324,7 +342,7 @@ async function placeOrder() {
         })
     });
 
-    const text = await res.text();
+    const result = await res.json();
 
     if (res.ok) {
 
@@ -335,7 +353,7 @@ async function placeOrder() {
         }, 500);
 
     } else {
-        alert(text);
+        alert(result.message || "Order failed");
     }
 }
 function closeModal() {
@@ -392,6 +410,7 @@ function closeModal() {
         </button>
 
     </div>
+</div>
 </div>
 </body>
 </html>

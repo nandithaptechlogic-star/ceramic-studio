@@ -1,19 +1,30 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <link rel="icon" type="image/png" href="logo.png">
     <title>Confirm Order</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<h2>Order Summary</h2>
+<header id="siteHeader"></header>
 
-<div id="summary"></div>
+<div class="auth-container">
+    <div class="auth-box">
+        <h1>CERAMIC STUDIO</h1>
+        <p class="auth-subtitle">Review your order summary</p>
 
-<button onclick="placeOrder()" style="padding:10px 20px; background:black; color:white;">
-    Confirm Order
-</button>
+        <div id="summary" style="margin-bottom: 20px; line-height: 1.8;"></div>
 
+        <button onclick="placeOrder()" class="auth-btn">
+            Confirm Order
+        </button>
+
+        <a href="index.html" class="back-home">← Back to Home</a>
+    </div>
+</div>
+
+<script src="app.js"></script>
 <script>
 const data = JSON.parse(localStorage.getItem("checkoutData"));
 
@@ -21,28 +32,30 @@ if (!data) {
     document.getElementById("summary").innerHTML = "<p>No order data found</p>";
 } else {
     document.getElementById("summary").innerHTML = `
-        <p><b>Name:</b> ${data.name}</p>
-        <p><b>Phone:</b> ${data.phone}</p>
-        <p><b>Address:</b> ${data.address}</p>
-        <p><b>Product ID:</b> ${data.productId}</p>
+        <p><b>Name:</b> ${escapeHtml(data.name)}</p>
+        <p><b>Phone:</b> ${escapeHtml(data.phone)}</p>
+        <p><b>Address:</b> ${escapeHtml(data.address)}</p>
+        <p><b>Product ID:</b> ${escapeHtml(data.productId)}</p>
     `;
 }
 
 async function placeOrder() {
-    const res = await fetch("http://localhost:3000/order/place", {
+    const res = await fetch(`${API_BASE}/order/place`, {
         method: "POST",
+        credentials: "include",
         headers: {
             "Content-Type": "application/json"
         },
         body: JSON.stringify(data)
     });
 
-    const text = await res.text();
-    alert(text);
+    const result = await res.json();
+    alert(result.message || "Order request completed");
 
-    localStorage.removeItem("checkoutData");
-
-    window.location.href = "index.html";
+    if (res.ok) {
+        localStorage.removeItem("checkoutData");
+        window.location.href = "order-success.html";
+    }
 }
 </script>
 

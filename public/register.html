@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-
+<link rel="icon" type="image/png" href="logo.png">
     <meta name="viewport"
     content="width=device-width, initial-scale=1.0">
 
@@ -13,6 +13,8 @@
 </head>
 
 <body>
+
+<header id="siteHeader"></header>
 
 <div class="auth-container">
 
@@ -100,6 +102,7 @@
 
 </div>
 
+<script src="app.js"></script>
 <script>
 
 document.getElementById("registerForm")
@@ -116,7 +119,7 @@ document.getElementById("registerForm")
     const password =
         document.getElementById("password").value;
 
-    const response = await fetch("http://localhost:3000/register", {
+    const response = await fetch(`${API_BASE}/register`, {
 
         method: "POST",
 
@@ -132,11 +135,11 @@ document.getElementById("registerForm")
 
     });
 
-    const data = await response.text();
+    const data = await response.json();
 
-    alert(data);
+    alert(data.message || "Registration failed");
 
-    if(data === "Registration successful"){
+    if (response.ok && data.success) {
 
         window.location.href = "login.html";
 

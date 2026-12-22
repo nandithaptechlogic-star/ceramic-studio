@@ -331,7 +331,7 @@ iframe {
 
 .auth-container {
     width: 100%;
-    min-height: 100vh;
+    min-height: calc(100vh - 80px);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -652,7 +652,7 @@ iframe {
 }
 
 .address-page {
-    min-height: 100vh;
+    min-height: calc(100vh - 80px);
     display: flex;
     justify-content: center;
     align-items: center;

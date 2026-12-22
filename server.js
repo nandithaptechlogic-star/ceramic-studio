@@ -1,344 +1,474 @@
 const express = require('express');
+const crypto = require('crypto');
 const cors = require('cors');
 const path = require('path');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
+const config = require('./config');
+const defaultDb = require('./database/db');
 
-const app = express();
-const db = require('./database/db');
-
-app.use(cors({
-    origin: true,
-    credentials: true
-}));
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-app.use(session({
-    secret: "ceramic_secret_key",
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: false,
-    maxAge: 24 * 60 * 60 * 1000
+function log(level, message, meta = {}) {
+    console[level === 'error' ? 'error' : 'log'](JSON.stringify({
+        ts: new Date().toISOString(),
+        level,
+        message,
+        ...meta
+    }));
 }
-}));
-app.use(express.static(path.join(__dirname, 'public')));
 
-
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-
-app.get('/products', (req, res) => {
-    db.query("SELECT * FROM products", (err, result) => {
-        if (err) return res.status(500).json({ success: false });
-        res.json(result);
-    });
-});
-
-app.post('/register', async (req, res) => {
-    const { full_name, email, password } = req.body;
-
-    if (!full_name || !email || !password)
-        return res.send("All fields required");
-
-    db.query("SELECT * FROM customers WHERE email = ?", [email], async (err, result) => {
-        if (result.length > 0) return res.send("Email already exists");
-
-        const hashedPassword = await bcrypt.hash(password, 10);
-
-        db.query(
-            "INSERT INTO customers (full_name, email, password) VALUES (?, ?, ?)",
-            [full_name, email, hashedPassword],
-            (err) => {
-                if (err) return res.send("Registration failed");
-                res.send("Registration successful");
-            }
-        );
-    });
-});
-
-app.post('/login', (req, res) => {
-    const { email, password } = req.body;
-
-    db.query("SELECT * FROM customers WHERE email = ?", [email], async (err, result) => {
-        if (result.length === 0) return res.send("User not found");
-
-        const customer = result[0];
-        const match = await bcrypt.compare(password, customer.password);
-
-        if (!match) return res.send("Incorrect password");
-
-        req.session.customer_id = customer.customer_id;
-        req.session.save();
-        req.session.customer_name = customer.full_name;
-
-        res.json({
-    message: "Login successful",
-    customer_name: customer.full_name
-});
-    });
-});
-
-app.get('/logout', (req, res) => {
-    req.session.destroy(() => {
-        res.redirect('/?logout=success');
-    });
-});
-
-app.get('/session', (req, res) => {
-    if (req.session.customer_id) {
-        res.json({
-            loggedIn: true,
-            customer_name: req.session.customer_name
-        });
-    } else {
-        res.json({ loggedIn: false });
+function requireAuth(req, res, next) {
+    if (!req.session || !req.session.customer_id) {
+        return res.status(401).json({ success: false, message: 'Please login first' });
     }
-});
+    return next();
+}
 
-app.post('/cart/add', (req, res) => {
-    if (!req.session.customer_id)
-        return res.status(401).send("Please login first");
+function toPositiveInt(value) {
+    const num = Number(value);
+    return Number.isInteger(num) && num > 0 ? num : null;
+}
 
-    const customerId = req.session.customer_id;
-    const { product_id, quantity } = req.body;
-const qty = quantity && quantity > 0 ? quantity : 1;
+/**
+ * Creates the Express application with an injectable MySQL promise pool.
+ */
+function createApp(db = defaultDb) {
+    const app = express();
+    app.set('trust proxy', 1);
 
-    db.query(
-        "SELECT * FROM cart WHERE customer_id = ? AND product_id = ?",
-        [customerId, product_id],
-        (err, result) => {
-            if (err) return res.status(500).send("DB error");
+    app.use((req, res, next) => {
+        req.id = crypto.randomUUID();
+        next();
+    });
 
-            if (result.length > 0) {
-                db.query(
-    "UPDATE cart SET quantity = quantity + ? WHERE customer_id = ? AND product_id = ?",
-    [qty, customerId, product_id],
-    () => res.send("Cart updated successfully")
-);} else {
-                db.query(
-    "INSERT INTO cart (customer_id, product_id, quantity) VALUES (?, ?, ?)",
-    [customerId, product_id, qty],
-    () => res.send("Added to cart successfully")
-);
+    app.use(cors({
+        origin(origin, callback) {
+            if (!origin || config.corsOrigins.includes(origin)) {
+                return callback(null, true);
             }
+            return callback(new Error('Not allowed by CORS'));
+        },
+        credentials: true
+    }));
+
+    app.use(express.json());
+    app.use(express.urlencoded({ extended: true }));
+
+    app.use(session({
+        secret: config.sessionSecret,
+        resave: false,
+        saveUninitialized: false,
+        cookie: {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: config.nodeEnv === 'production',
+            maxAge: 24 * 60 * 60 * 1000
         }
-    );
-});
-app.post('/buy-now', (req, res) => {
+    }));
 
-    if (!req.session.customer_id)
-        return res.status(401).send("Please login first");
+    app.use(express.static(path.join(__dirname, 'public')));
 
-    const customerId = req.session.customer_id;
+    app.get('/', (req, res) => {
+        res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    });
 
-    const { product_id, quantity, name, phone, address } = req.body;
+    app.get('/health', async (req, res) => {
+        try {
+            await db.query('SELECT 1');
+            return res.json({ status: 'ok' });
+        } catch (err) {
+            console.error('GET /health error:', err.message);
+            return res.status(503).json({ status: 'error' });
+        }
+    });
 
-    const qty = quantity || 1;
+    app.get('/products', async (req, res) => {
+        try {
+            const [rows] = await db.query('SELECT * FROM products');
+            return res.json(rows);
+        } catch (err) {
+            console.error('GET /products error:', err.message);
+            return res.status(500).json({ success: false, message: 'Failed to load products' });
+        }
+    });
 
-    
-    db.query(
-        "DELETE FROM cart WHERE customer_id = ?",
-        [customerId],
-        () => {
+    app.post('/register', async (req, res) => {
+        const full_name = typeof req.body.full_name === 'string' ? req.body.full_name.trim() : '';
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const password = typeof req.body.password === 'string' ? req.body.password : '';
 
-            db.query(
-                "INSERT INTO cart (customer_id, product_id, quantity) VALUES (?, ?, ?)",
-                [customerId, product_id, qty],
-                (err) => {
+        if (!full_name || !email || !password) {
+            return res.status(400).json({ success: false, message: 'All fields required' });
+        }
+        if (password.length < 6) {
+            return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
+        }
 
-                    if (err) return res.status(500).send("Cart insert failed");
+        try {
+            const [existing] = await db.query('SELECT customer_id FROM customers WHERE email = ?', [email]);
+            if (existing.length > 0) {
+                return res.status(409).json({ success: false, message: 'Email already exists' });
+            }
 
-                    
-                    db.query(
-                        "CALL place_order(?, ?, ?, ?)",
-                        [customerId, name, phone, address],
-                        (err) => {
-
-                            
-                            db.query(
-                                "DELETE FROM cart WHERE customer_id = ?",
-                                [customerId]
-                            );
-
-                            if (err) return res.status(500).send("Order failed");
-
-                            res.send("Buy now order placed");
-                        }
-                    );
-                }
+            const hashedPassword = await bcrypt.hash(password, 10);
+            await db.query(
+                'INSERT INTO customers (full_name, email, password) VALUES (?, ?, ?)',
+                [full_name, email, hashedPassword]
             );
+            return res.status(201).json({ success: true, message: 'Registration successful' });
+        } catch (err) {
+            console.error('POST /register error:', err.message);
+            return res.status(500).json({ success: false, message: 'Registration failed' });
         }
-    );
-});
-app.get('/cart', (req, res) => {
-    if (!req.session.customer_id)
-        return res.status(401).send("Please login first");
-
-    db.query(
-        `SELECT 
-    c.cart_id,
-    c.product_id,
-    p.product_name,
-    p.price,
-    p.image_url,
-    c.quantity
-FROM cart c
-JOIN products p ON c.product_id = p.product_id
-WHERE c.customer_id = ?`,
-        [req.session.customer_id],
-        (err, result) => {
-            if (err) return res.status(500).send("Error fetching cart");
-            res.json(result);
-        }
-    );
-});
-
-app.get('/cart/count', (req, res) => {
-    if (!req.session.customer_id)
-        return res.json({ count: 0 });
-
-    db.query(
-        "SELECT SUM(quantity) AS count FROM cart WHERE customer_id = ?",
-        [req.session.customer_id],
-        (err, result) => {
-            if (err) return res.status(500).json({ count: 0 });
-
-            res.json({
-                count: Number(result[0].count) || 0
-            });
-        }
-    );
-});
-
-app.post('/cart/update', (req, res) => {
-    if (!req.session.customer_id)
-        return res.status(401).send("Please login first");
-
-    const customerId = req.session.customer_id;
-    const { product_id, action } = req.body;
-
-    let sql;
-
-    if (action === "increase") {
-        sql = `
-            UPDATE cart
-            SET quantity = quantity + 1
-            WHERE customer_id = ? AND product_id = ?
-        `;
-    } else if (action === "decrease") {
-        sql = `
-            UPDATE cart
-            SET quantity = GREATEST(quantity - 1, 0)
-            WHERE customer_id = ? AND product_id = ?
-        `;
-    } else {
-        return res.status(400).send("Invalid action");
-    }
-
-    db.query(sql, [customerId, product_id], (err) => {
-        if (err) return res.status(500).send("Update failed");
-
-        db.query(
-            "DELETE FROM cart WHERE customer_id = ? AND quantity <= 0",
-            [customerId]
-        );
-
-        res.send("Cart updated");
     });
-});
 
-app.post('/order/place', (req, res) => {
-    const customerId = req.session.customer_id;
+    app.post('/login', async (req, res) => {
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const password = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (!customerId)
-        return res.status(401).send("Please login first");
+        if (!email || !password) {
+            return res.status(400).json({ success: false, message: 'Email and password are required' });
+        }
 
-    const { name, phone, address } = req.body;
+        try {
+            const [rows] = await db.query('SELECT * FROM customers WHERE email = ?', [email]);
+            if (rows.length === 0) {
+                return res.status(401).json({ success: false, message: 'Invalid email or password' });
+            }
 
-    db.query(
-        "CALL place_order(?, ?, ?, ?)",
-        [customerId, name, phone, address],
-        (err, result) => {
+            const customer = rows[0];
+            const match = await bcrypt.compare(password, customer.password);
+            if (!match) {
+                return res.status(401).json({ success: false, message: 'Invalid email or password' });
+            }
+
+            req.session.customer_id = customer.customer_id;
+            req.session.customer_name = customer.full_name;
+            return req.session.save((saveErr) => {
+                if (saveErr) {
+                    console.error('Session save error:', saveErr.message);
+                    return res.status(500).json({ success: false, message: 'Login failed' });
+                }
+                return res.json({
+                    success: true,
+                    message: 'Login successful',
+                    customer_name: customer.full_name
+                });
+            });
+        } catch (err) {
+            console.error('POST /login error:', err.message);
+            return res.status(500).json({ success: false, message: 'Login failed' });
+        }
+    });
+
+    app.post('/logout', (req, res) => {
+        req.session.destroy((err) => {
             if (err) {
-                console.log(err);
-                return res.status(400).send(err.sqlMessage || "Order failed");
+                return res.status(500).json({ success: false, message: 'Logout failed' });
             }
-
-            res.send("Order placed successfully");
-        }
-    );
-});
-app.get('/my-orders', (req, res) => {
-
-    const customerId = req.session.customer_id;
-
-    if (!customerId)
-        return res.status(401).send("Please login first");
-
-    const sql = `
-SELECT
-    o.order_id,
-    o.name,
-    o.phone,
-    o.address,
-    o.status,
-    o.created_at,
-    o.total_amount,
-    oi.product_id,
-    oi.quantity,
-    p.product_name,
-    p.price,
-    p.image_url
-FROM orders o
-JOIN order_items oi
-ON o.order_id = oi.order_id
-JOIN products p
-ON oi.product_id = p.product_id
-WHERE o.customer_id = ?
-ORDER BY o.order_id DESC
-`;
-    db.query(sql, [customerId], (err, result) => {
-
-        if (err) return res.status(500).send("Error fetching orders");
-
-        const orders = {};
-
-        result.forEach(row => {
-
-            if (!orders[row.order_id]) {
-                orders[row.order_id] = {
-    order_id: row.order_id,
-    name: row.name,
-    phone: row.phone,
-    address: row.address,
-    status: row.status,
-    created_at: row.created_at,
-    total_amount: row.total_amount,
-    items: []
-};
-            }
-
-            orders[row.order_id].items.push({
-                product_id: row.product_id,
-                product_name: row.product_name,
-                price: row.price,
-                quantity: row.quantity,
-                image_url: row.image_url
-            });
-
+            res.clearCookie('connect.sid');
+            return res.json({ success: true, message: 'Logged out' });
         });
-
-        res.json(Object.values(orders));
     });
-});
-const PORT = 3000;
 
-app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-});
+    app.get('/session', (req, res) => {
+        if (req.session && req.session.customer_id) {
+            return res.json({
+                loggedIn: true,
+                customer_name: req.session.customer_name
+            });
+        }
+        return res.json({ loggedIn: false });
+    });
+
+    app.post('/cart/add', requireAuth, async (req, res) => {
+        const customerId = req.session.customer_id;
+        const productId = toPositiveInt(req.body.product_id);
+        const qty = req.body.quantity === undefined ? 1 : toPositiveInt(req.body.quantity);
+
+        if (!productId || !qty) {
+            return res.status(400).json({ success: false, message: 'Valid product_id and quantity are required' });
+        }
+
+        try {
+            const [existing] = await db.query(
+                'SELECT cart_id FROM cart WHERE customer_id = ? AND product_id = ?',
+                [customerId, productId]
+            );
+
+            if (existing.length > 0) {
+                await db.query(
+                    'UPDATE cart SET quantity = quantity + ? WHERE customer_id = ? AND product_id = ?',
+                    [qty, customerId, productId]
+                );
+            } else {
+                await db.query(
+                    'INSERT INTO cart (customer_id, product_id, quantity) VALUES (?, ?, ?)',
+                    [customerId, productId, qty]
+                );
+            }
+
+            return res.json({ success: true, message: 'Added to cart' });
+        } catch (err) {
+            console.error('POST /cart/add error:', err.message);
+            return res.status(500).json({ success: false, message: 'Failed to add to cart' });
+        }
+    });
+
+    app.post('/buy-now', requireAuth, async (req, res) => {
+        const customerId = req.session.customer_id;
+        const productId = toPositiveInt(req.body.product_id);
+        const qty = req.body.quantity === undefined ? 1 : toPositiveInt(req.body.quantity);
+        const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+        const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+        const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+
+        if (!productId || !qty || !name || !phone || !address) {
+            return res.status(400).json({ success: false, message: 'Product, quantity, name, phone, and address are required' });
+        }
+
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            const [products] = await conn.query(
+                'SELECT price FROM products WHERE product_id = ?',
+                [productId]
+            );
+            if (products.length === 0) {
+                await conn.rollback();
+                return res.status(404).json({ success: false, message: 'Product not found' });
+            }
+
+            const totalAmount = Number(products[0].price) * qty;
+            const [orderResult] = await conn.query(
+                'INSERT INTO orders (customer_id, name, phone, address, total_amount) VALUES (?, ?, ?, ?, ?)',
+                [customerId, name, phone, address, totalAmount]
+            );
+
+            await conn.query(
+                'INSERT INTO order_items (order_id, product_id, quantity) VALUES (?, ?, ?)',
+                [orderResult.insertId, productId, qty]
+            );
+
+            await conn.commit();
+            return res.json({ success: true, message: 'Buy now order placed', order_id: orderResult.insertId });
+        } catch (err) {
+            await conn.rollback();
+            console.error('POST /buy-now error:', err.message);
+            if (err.sqlState === '45000') {
+                return res.status(400).json({ success: false, message: err.sqlMessage || 'Insufficient stock' });
+            }
+            return res.status(500).json({ success: false, message: 'Order failed' });
+        } finally {
+            conn.release();
+        }
+    });
+
+    app.get('/cart', requireAuth, async (req, res) => {
+        try {
+            const [rows] = await db.query(
+                `SELECT 
+                    c.cart_id,
+                    c.product_id,
+                    p.product_name,
+                    p.price,
+                    p.image_url,
+                    c.quantity
+                FROM cart c
+                JOIN products p ON c.product_id = p.product_id
+                WHERE c.customer_id = ?`,
+                [req.session.customer_id]
+            );
+            return res.json(rows);
+        } catch (err) {
+            console.error('GET /cart error:', err.message);
+            return res.status(500).json({ success: false, message: 'Error fetching cart' });
+        }
+    });
+
+    app.get('/cart/count', async (req, res) => {
+        if (!req.session || !req.session.customer_id) {
+            return res.json({ count: 0 });
+        }
+
+        try {
+            const [rows] = await db.query(
+                'SELECT SUM(quantity) AS count FROM cart WHERE customer_id = ?',
+                [req.session.customer_id]
+            );
+            return res.json({ count: Number(rows[0].count) || 0 });
+        } catch (err) {
+            console.error('GET /cart/count error:', err.message);
+            return res.status(500).json({ count: 0 });
+        }
+    });
+
+    app.post('/cart/update', requireAuth, async (req, res) => {
+        const customerId = req.session.customer_id;
+        const productId = toPositiveInt(req.body.product_id);
+        const { action } = req.body;
+
+        if (!productId) {
+            return res.status(400).json({ success: false, message: 'Valid product_id is required' });
+        }
+
+        let sql;
+        if (action === 'increase') {
+            sql = 'UPDATE cart SET quantity = quantity + 1 WHERE customer_id = ? AND product_id = ?';
+        } else if (action === 'decrease') {
+            sql = 'UPDATE cart SET quantity = GREATEST(quantity - 1, 0) WHERE customer_id = ? AND product_id = ?';
+        } else {
+            return res.status(400).json({ success: false, message: 'Invalid action' });
+        }
+
+        try {
+            await db.query(sql, [customerId, productId]);
+            await db.query('DELETE FROM cart WHERE customer_id = ? AND quantity <= 0', [customerId]);
+            return res.json({ success: true, message: 'Cart updated' });
+        } catch (err) {
+            console.error('POST /cart/update error:', err.message);
+            return res.status(500).json({ success: false, message: 'Update failed' });
+        }
+    });
+
+    app.post('/order/place', requireAuth, async (req, res) => {
+        const customerId = req.session.customer_id;
+        const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+        const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+        const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+
+        if (!name || !phone || !address) {
+            return res.status(400).json({ success: false, message: 'Name, phone, and address are required' });
+        }
+
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            const [cartItems] = await conn.query(
+                `SELECT c.product_id, c.quantity, p.price
+                 FROM cart c
+                 JOIN products p ON c.product_id = p.product_id
+                 WHERE c.customer_id = ?`,
+                [customerId]
+            );
+
+            if (cartItems.length === 0) {
+                await conn.rollback();
+                return res.status(400).json({ success: false, message: 'Your cart is empty' });
+            }
+
+            const totalAmount = cartItems.reduce(
+                (sum, item) => sum + Number(item.price) * Number(item.quantity),
+                0
+            );
+
+            const [orderResult] = await conn.query(
+                'INSERT INTO orders (customer_id, name, phone, address, total_amount) VALUES (?, ?, ?, ?, ?)',
+                [customerId, name, phone, address, totalAmount]
+            );
+
+            const orderItemsValues = cartItems.map((item) => [
+                orderResult.insertId,
+                item.product_id,
+                item.quantity
+            ]);
+            await conn.query(
+                'INSERT INTO order_items (order_id, product_id, quantity) VALUES ?',
+                [orderItemsValues]
+            );
+
+            await conn.query('DELETE FROM cart WHERE customer_id = ?', [customerId]);
+            await conn.commit();
+            return res.json({ success: true, message: 'Order placed successfully', order_id: orderResult.insertId });
+        } catch (err) {
+            await conn.rollback();
+            log('error', 'POST /order/place failed', { reqId: req.id, error: err.message });
+            if (err.sqlState === '45000') {
+                return res.status(400).json({ success: false, message: err.sqlMessage || 'Insufficient stock' });
+            }
+            return res.status(500).json({ success: false, message: 'Order failed' });
+        } finally {
+            conn.release();
+        }
+    });
+
+    app.get('/my-orders', requireAuth, async (req, res) => {
+        const sql = `
+            SELECT
+                o.order_id,
+                o.name,
+                o.phone,
+                o.address,
+                o.status,
+                o.created_at,
+                o.total_amount,
+                oi.product_id,
+                oi.quantity,
+                p.product_name,
+                p.price,
+                p.image_url
+            FROM orders o
+            JOIN order_items oi ON o.order_id = oi.order_id
+            JOIN products p ON oi.product_id = p.product_id
+            WHERE o.customer_id = ?
+            ORDER BY o.order_id DESC
+        `;
+
+        try {
+            const [rows] = await db.query(sql, [req.session.customer_id]);
+            const orders = {};
+
+            for (const row of rows) {
+                if (!orders[row.order_id]) {
+                    orders[row.order_id] = {
+                        order_id: row.order_id,
+                        name: row.name,
+                        phone: row.phone,
+                        address: row.address,
+                        status: row.status,
+                        created_at: row.created_at,
+                        total_amount: row.total_amount,
+                        items: []
+                    };
+                }
+                orders[row.order_id].items.push({
+                    product_id: row.product_id,
+                    product_name: row.product_name,
+                    price: row.price,
+                    quantity: row.quantity,
+                    image_url: row.image_url
+                });
+            }
+
+            return res.json(Object.values(orders));
+        } catch (err) {
+            console.error('GET /my-orders error:', err.message);
+            return res.status(500).json({ success: false, message: 'Error fetching orders' });
+        }
+    });
+
+    return app;
+}
+
+if (require.main === module) {
+    const app = createApp();
+    const server = app.listen(config.port, () => {
+        log('info', 'Server started', { url: `http://localhost:${config.port}`, env: config.nodeEnv });
+    });
+
+    const shutdown = () => {
+        server.close(async () => {
+            try {
+                await defaultDb.end();
+            } finally {
+                process.exit(0);
+            }
+        });
+    };
+
+    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', shutdown);
+}
+
+module.exports = { createApp };

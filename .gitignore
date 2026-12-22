@@ -1,0 +1,6 @@
+node_modules/
+.env
+*.log
+*.zip
+exportOrders.csv
+database/ceramicstudio.sql
