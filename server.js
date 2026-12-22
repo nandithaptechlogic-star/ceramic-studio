@@ -23,6 +23,16 @@ function requireAuth(req, res, next) {
     return next();
 }
 
+function requireAdmin(req, res, next) {
+    if (!req.session || !req.session.customer_id) {
+        return res.status(401).json({ success: false, message: 'Please login first' });
+    }
+    if (req.session.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Admin access required' });
+    }
+    return next();
+}
+
 function toPositiveInt(value) {
     const num = Number(value);
     return Number.isInteger(num) && num > 0 ? num : null;
@@ -157,8 +167,10 @@ function createApp(db = defaultDb) {
                 return res.status(401).json({ success: false, message: 'Invalid email or password' });
             }
 
+            const isAdmin = customer.role === 'admin' || (config.adminEmail && customer.email === config.adminEmail);
             req.session.customer_id = customer.customer_id;
             req.session.customer_name = customer.full_name;
+            req.session.role = isAdmin ? 'admin' : 'customer';
             return req.session.save((saveErr) => {
                 if (saveErr) {
                     console.error('Session save error:', saveErr.message);
@@ -167,7 +179,8 @@ function createApp(db = defaultDb) {
                 return res.json({
                     success: true,
                     message: 'Login successful',
-                    customer_name: customer.full_name
+                    customer_name: customer.full_name,
+                    role: req.session.role
                 });
             });
         } catch (err) {
@@ -190,7 +203,8 @@ function createApp(db = defaultDb) {
         if (req.session && req.session.customer_id) {
             return res.json({
                 loggedIn: true,
-                customer_name: req.session.customer_name
+                customer_name: req.session.customer_name,
+                role: req.session.role || 'customer'
             });
         }
         return res.json({ loggedIn: false });
@@ -567,6 +581,164 @@ function createApp(db = defaultDb) {
             return res.status(500).json({ success: false, message: 'Failed to cancel order' });
         } finally {
             conn.release();
+        }
+    });
+
+    app.get('/admin/overview', requireAdmin, async (req, res) => {
+        try {
+            const [products] = await db.query('SELECT * FROM products ORDER BY product_id ASC');
+            const [orderRows] = await db.query(
+                `SELECT o.order_id, o.customer_id, o.name, o.phone, o.address, o.status,
+                        o.payment_method, o.payment_status, o.payment_ref, o.created_at, o.total_amount,
+                        c.email AS customer_email,
+                        oi.product_id, oi.quantity, p.product_name, p.price
+                 FROM orders o
+                 LEFT JOIN customers c ON o.customer_id = c.customer_id
+                 LEFT JOIN order_items oi ON o.order_id = oi.order_id
+                 LEFT JOIN products p ON oi.product_id = p.product_id
+                 ORDER BY o.order_id DESC`
+            );
+
+            const ordersMap = {};
+            for (const row of orderRows) {
+                if (!ordersMap[row.order_id]) {
+                    ordersMap[row.order_id] = {
+                        order_id: row.order_id,
+                        customer_name: row.name,
+                        customer_email: row.customer_email || '',
+                        phone: row.phone,
+                        address: row.address,
+                        status: row.status,
+                        payment_method: row.payment_method,
+                        payment_status: row.payment_status,
+                        payment_ref: row.payment_ref,
+                        created_at: row.created_at,
+                        total_amount: Number(row.total_amount) || 0,
+                        items: []
+                    };
+                }
+                if (row.product_id) {
+                    ordersMap[row.order_id].items.push({
+                        product_id: row.product_id,
+                        product_name: row.product_name,
+                        quantity: row.quantity,
+                        price: Number(row.price) || 0
+                    });
+                }
+            }
+
+            const orders = Object.values(ordersMap);
+            const activeOrders = orders.filter((o) => o.status !== 'cancelled');
+            const totalRevenue = activeOrders.reduce((sum, o) => sum + o.total_amount, 0);
+            const pendingCodCount = activeOrders.filter(
+                (o) => o.payment_method === 'cod' && o.payment_status === 'pending'
+            ).length;
+            const lowStockCount = products.filter((p) => Number(p.stock) <= 5).length;
+
+            return res.json({
+                metrics: {
+                    totalOrders: orders.length,
+                    totalRevenue,
+                    pendingCodCount,
+                    lowStockCount
+                },
+                orders,
+                products
+            });
+        } catch (err) {
+            log('error', 'GET /admin/overview failed', { reqId: req.id, error: err.message });
+            return res.status(500).json({ success: false, message: 'Failed to load store overview' });
+        }
+    });
+
+    app.post('/admin/orders/:id/status', requireAdmin, async (req, res) => {
+        const orderId = toPositiveInt(req.params.id);
+        const status = typeof req.body.status === 'string' ? req.body.status.trim().toLowerCase() : '';
+        const allowedStatuses = new Set(['placed', 'packed', 'shipped', 'delivered', 'cancelled']);
+
+        if (!orderId || !allowedStatuses.has(status)) {
+            return res.status(400).json({ success: false, message: 'Valid order_id and status are required' });
+        }
+
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            const [orders] = await conn.query(
+                'SELECT order_id, status, payment_method, payment_status FROM orders WHERE order_id = ?',
+                [orderId]
+            );
+            if (orders.length === 0) {
+                await conn.rollback();
+                return res.status(404).json({ success: false, message: 'Order not found' });
+            }
+
+            const current = orders[0];
+            if (status === 'cancelled' && current.status !== 'cancelled') {
+                const [items] = await conn.query('SELECT product_id, quantity FROM order_items WHERE order_id = ?', [orderId]);
+                for (const item of items) {
+                    await conn.query('UPDATE products SET stock = stock + ? WHERE product_id = ?', [item.quantity, item.product_id]);
+                }
+            }
+
+            const nextPaymentStatus = status === 'delivered' && current.payment_method === 'cod'
+                ? 'paid'
+                : current.payment_status;
+
+            await conn.query(
+                'UPDATE orders SET status = ?, payment_status = ? WHERE order_id = ?',
+                [status, nextPaymentStatus, orderId]
+            );
+
+            await conn.commit();
+            return res.json({ success: true, message: 'Order status updated', order_id: orderId, status, payment_status: nextPaymentStatus });
+        } catch (err) {
+            await conn.rollback();
+            log('error', 'POST /admin/orders/:id/status failed', { reqId: req.id, error: err.message });
+            return res.status(500).json({ success: false, message: 'Failed to update order status' });
+        } finally {
+            conn.release();
+        }
+    });
+
+    app.post('/admin/products', requireAdmin, async (req, res) => {
+        const product_name = typeof req.body.product_name === 'string' ? req.body.product_name.trim() : '';
+        const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+        const image_url = typeof req.body.image_url === 'string' ? req.body.image_url.trim() : '';
+        const price = Number(req.body.price);
+        const stock = Number(req.body.stock);
+
+        if (!product_name || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) {
+            return res.status(400).json({ success: false, message: 'Valid product_name, positive price, and non-negative integer stock are required' });
+        }
+
+        try {
+            const [result] = await db.query(
+                'INSERT INTO products (product_name, description, price, stock, image_url) VALUES (?, ?, ?, ?, ?)',
+                [product_name, description, price, stock, image_url || '/images/image1.jpg']
+            );
+            return res.status(201).json({ success: true, message: 'Product added', product_id: result.insertId });
+        } catch (err) {
+            log('error', 'POST /admin/products failed', { reqId: req.id, error: err.message });
+            return res.status(500).json({ success: false, message: 'Failed to add product' });
+        }
+    });
+
+    app.post('/admin/products/:id', requireAdmin, async (req, res) => {
+        const productId = toPositiveInt(req.params.id);
+        const price = Number(req.body.price);
+        const stock = Number(req.body.stock);
+
+        if (!productId || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) {
+            return res.status(400).json({ success: false, message: 'Valid product_id, price, and stock are required' });
+        }
+
+        try {
+            await db.query('UPDATE products SET price = ?, stock = ? WHERE product_id = ?', [price, stock, productId]);
+            return res.json({ success: true, message: 'Product updated' });
+        } catch (err) {
+            log('error', 'POST /admin/products/:id failed', { reqId: req.id, error: err.message });
+            return res.status(500).json({ success: false, message: 'Failed to update product' });
         }
     });
 

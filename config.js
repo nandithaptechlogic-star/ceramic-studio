@@ -43,6 +43,7 @@ module.exports = {
     nodeEnv,
     port: Number(process.env.PORT) || 3000,
     sessionSecret: sessionSecret || 'dev_only_ceramic_secret_change_me',
+    adminEmail: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
     corsOrigins,
     db: {
         host: process.env.DB_HOST || 'localhost',

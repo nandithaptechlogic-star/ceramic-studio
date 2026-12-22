@@ -107,6 +107,14 @@ async function initHeader() {
         if (!res.ok) return;
         const data = await res.json();
         if (data.loggedIn) {
+            if (data.role === 'admin') {
+                const navList = header.querySelector('nav ul');
+                if (navList && !navList.querySelector('a[href="./admin.html"]')) {
+                    const li = document.createElement('li');
+                    li.innerHTML = '<a href="./admin.html">Store Admin</a>';
+                    navList.appendChild(li);
+                }
+            }
             const userAccount = document.getElementById('userAccount');
             if (userAccount) {
                 userAccount.innerHTML = `

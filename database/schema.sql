@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS customers (
   full_name VARCHAR(100) NOT NULL,
   email VARCHAR(100) NOT NULL,
   password VARCHAR(255) NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'customer',
   PRIMARY KEY (customer_id),
   UNIQUE KEY uq_customers_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

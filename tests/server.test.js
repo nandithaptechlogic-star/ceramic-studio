@@ -21,6 +21,57 @@ function createMockDb() {
         if (sql.startsWith('SELECT * FROM products')) {
             return [state.products];
         }
+        if (sql.includes('FROM orders o') && sql.includes('LEFT JOIN customers c')) {
+            const rows = [];
+            for (const o of state.orders) {
+                const cust = state.customers.find((c) => c.customer_id === o.customer_id);
+                const items = state.orderItems.filter((oi) => oi.order_id === o.order_id);
+                for (const item of items) {
+                    const p = state.products.find((prod) => prod.product_id === item.product_id);
+                    rows.push({
+                        ...o,
+                        customer_email: cust ? cust.email : '',
+                        created_at: new Date().toISOString(),
+                        product_id: item.product_id,
+                        quantity: item.quantity,
+                        product_name: p ? p.product_name : 'Unknown',
+                        price: p ? p.price : 0
+                    });
+                }
+            }
+            return [rows];
+        }
+        if (sql === 'SELECT order_id, status, payment_method, payment_status FROM orders WHERE order_id = ?') {
+            return [state.orders.filter((o) => o.order_id === params[0])];
+        }
+        if (sql === 'UPDATE orders SET status = ?, payment_status = ? WHERE order_id = ?') {
+            const order = state.orders.find((o) => o.order_id === params[2]);
+            if (order) {
+                order.status = params[0];
+                order.payment_status = params[1];
+            }
+            return [{}];
+        }
+        if (sql.startsWith('INSERT INTO products')) {
+            const productId = state.products.length + 1;
+            state.products.push({
+                product_id: productId,
+                product_name: params[0],
+                description: params[1],
+                price: params[2],
+                stock: params[3],
+                image_url: params[4]
+            });
+            return [{ insertId: productId }];
+        }
+        if (sql === 'UPDATE products SET price = ?, stock = ? WHERE product_id = ?') {
+            const prod = state.products.find((p) => p.product_id === params[2]);
+            if (prod) {
+                prod.price = params[0];
+                prod.stock = params[1];
+            }
+            return [{}];
+        }
         if (sql.startsWith('SELECT customer_id FROM customers WHERE email = ?')) {
             return [state.customers.filter((c) => c.email === params[0])];
         }
@@ -201,7 +252,15 @@ describe('CeramicStudio API', () => {
             customer_id: 1,
             full_name: 'Test Potter',
             email: 'potter@example.com',
-            password: passwordHash
+            password: passwordHash,
+            role: 'customer'
+        });
+        mockDb.state.customers.push({
+            customer_id: 2,
+            full_name: 'Store Owner',
+            email: 'owner@example.com',
+            password: passwordHash,
+            role: 'admin'
         });
 
         const app = createApp(mockDb);
@@ -389,5 +448,52 @@ describe('CeramicStudio API', () => {
             headers: { Cookie: cookie }
         });
         assert.equal(doubleCancelRes.status, 400);
+
+        const nonAdminRes = await fetch(`${baseUrl}/admin/overview`, {
+            headers: { Cookie: cookie }
+        });
+        assert.equal(nonAdminRes.status, 403);
+    });
+
+    it('allows admin to view store overview, update order status, and manage products', async () => {
+        const loginRes = await fetch(`${baseUrl}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: 'owner@example.com', password: 'secret123' })
+        });
+        assert.equal(loginRes.status, 200);
+        const loginBody = await loginRes.json();
+        assert.equal(loginBody.role, 'admin');
+        const adminCookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+        const overviewRes = await fetch(`${baseUrl}/admin/overview`, {
+            headers: { Cookie: adminCookie }
+        });
+        assert.equal(overviewRes.status, 200);
+        const overview = await overviewRes.json();
+        assert.equal(overview.products.length, 1);
+
+        const statusRes = await fetch(`${baseUrl}/admin/orders/1/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            body: JSON.stringify({ status: 'delivered' })
+        });
+        assert.equal(statusRes.status, 200);
+        const statusBody = await statusRes.json();
+        assert.equal(statusBody.status, 'delivered');
+        assert.equal(statusBody.payment_status, 'paid');
+
+        const addProdRes = await fetch(`${baseUrl}/admin/products`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+            body: JSON.stringify({
+                product_name: 'Stoneware Mug',
+                description: 'Hand-glazed mug',
+                price: 450,
+                stock: 8
+            })
+        });
+        assert.equal(addProdRes.status, 201);
+        assert.equal(mockDb.state.products.length, 2);
     });
 });

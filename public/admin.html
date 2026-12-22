@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="logo.png">
+    <title>Store Admin - Ceramic Studio</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header id="siteHeader"></header>
+
+<main class="admin-page">
+    <div class="admin-header-bar">
+        <h1>Provider Store Dashboard</h1>
+        <button type="button" class="order-action-btn" onclick="loadAdminOverview()">Refresh</button>
+    </div>
+
+    <div id="adminAccessMessage"></div>
+
+    <div id="adminContent" style="display:none;">
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-label">Total Revenue</div>
+                <div class="kpi-value" id="kpiRevenue">₹0</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Total Orders</div>
+                <div class="kpi-value" id="kpiOrders">0</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Pending COD Orders</div>
+                <div class="kpi-value" id="kpiPendingCod">0</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Low Stock Items (&le; 5)</div>
+                <div class="kpi-value" id="kpiLowStock">0</div>
+            </div>
+        </div>
+
+        <section class="admin-panel">
+            <div class="admin-panel-head">
+                <h2>Order Fulfillment</h2>
+                <select id="adminOrderFilter" class="catalog-sort" onchange="renderAdminOrders()" aria-label="Filter orders by status">
+                    <option value="all">Status: All</option>
+                    <option value="placed">Placed</option>
+                    <option value="packed">Packed</option>
+                    <option value="shipped">Shipped</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="cancelled">Cancelled</option>
+                </select>
+            </div>
+            <div id="adminOrdersList" class="admin-orders-list"></div>
+        </section>
+
+        <section class="admin-panel">
+            <div class="admin-panel-head">
+                <h2>Inventory &amp; Catalog</h2>
+            </div>
+            <div id="adminProductsList" class="admin-products-list"></div>
+
+            <form id="addProductForm" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid #eee;">
+                <h3 style="font-size: 16px; color: #333;">Add New Product</h3>
+                <div class="admin-form-grid">
+                    <input type="text" id="newProductName" placeholder="Product Name" required>
+                    <input type="text" id="newProductDesc" placeholder="Description" required>
+                    <input type="number" id="newProductPrice" placeholder="Price (INR)" min="1" step="0.01" required>
+                    <input type="number" id="newProductStock" placeholder="Initial Stock" min="0" required>
+                    <input type="text" id="newProductImage" placeholder="Image URL (optional)">
+                </div>
+                <button type="submit" class="checkout-primary-btn">Add Product</button>
+            </form>
+        </section>
+    </div>
+</main>
+
+<script src="app.js"></script>
+<script>
+let adminData = { orders: [], products: [], metrics: {} };
+
+async function loadAdminOverview() {
+    const msgEl = document.getElementById('adminAccessMessage');
+    const contentEl = document.getElementById('adminContent');
+
+    try {
+        const res = await fetch(`${API_BASE}/admin/overview`, { credentials: 'include' });
+        if (res.status === 401) {
+            window.location.href = 'login.html?next=admin.html';
+            return;
+        }
+        if (res.status === 403) {
+            contentEl.style.display = 'none';
+            msgEl.innerHTML = `
+                <div class="empty-state">
+                    <p>Provider admin access is required to view this dashboard.</p>
+                    <a href="index.html" class="checkout-primary-btn" style="text-decoration:none;display:inline-block;">Back to Store</a>
+                </div>
+            `;
+            return;
+        }
+        if (!res.ok) throw new Error('Failed to load admin data');
+
+        adminData = await res.json();
+        msgEl.innerHTML = '';
+        contentEl.style.display = 'block';
+
+        document.getElementById('kpiRevenue').textContent = `₹${Number(adminData.metrics.totalRevenue || 0)}`;
+        document.getElementById('kpiOrders').textContent = Number(adminData.metrics.totalOrders || 0);
+        document.getElementById('kpiPendingCod').textContent = Number(adminData.metrics.pendingCodCount || 0);
+        document.getElementById('kpiLowStock').textContent = Number(adminData.metrics.lowStockCount || 0);
+
+        renderAdminOrders();
+        renderAdminProducts();
+    } catch (err) {
+        console.error(err);
+        showToast('Could not load store dashboard', 'error');
+    }
+}
+
+function renderAdminOrders() {
+    const container = document.getElementById('adminOrdersList');
+    const filter = document.getElementById('adminOrderFilter').value;
+    const filtered = filter === 'all'
+        ? adminData.orders
+        : adminData.orders.filter((o) => o.status === filter);
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<p style="color:#666;">No orders match this filter.</p>';
+        return;
+    }
+
+    container.innerHTML = filtered.map((order) => {
+        const itemsSummary = order.items
+            .map((i) => `${escapeHtml(i.product_name)} x${Number(i.quantity)}`)
+            .join(', ');
+        const payLabel = `${(order.payment_method || 'cod').toUpperCase()} (${(order.payment_status || 'pending').toUpperCase()})`;
+        return `
+            <div class="admin-row-card">
+                <div class="admin-row-info">
+                    <strong>Order #${Number(order.order_id)}</strong> &mdash; ₹${Number(order.total_amount)}<br>
+                    <span><b>Customer:</b> ${escapeHtml(order.customer_name)} (${escapeHtml(order.phone)})</span><br>
+                    <span><b>Items:</b> ${itemsSummary || 'N/A'}</span><br>
+                    <span><b>Payment:</b> ${escapeHtml(payLabel)} | <b>Address:</b> ${escapeHtml(order.address)}</span>
+                </div>
+                <div class="admin-row-controls">
+                    <select id="status-${Number(order.order_id)}" aria-label="Order status">
+                        ${['placed', 'packed', 'shipped', 'delivered', 'cancelled'].map((st) =>
+                            `<option value="${st}" ${order.status === st ? 'selected' : ''}>${st.toUpperCase()}</option>`
+                        ).join('')}
+                    </select>
+                    <button type="button" class="order-action-btn" onclick="updateOrderStatus(${Number(order.order_id)})">Save</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderAdminProducts() {
+    const container = document.getElementById('adminProductsList');
+    container.innerHTML = adminData.products.map((product) => `
+        <div class="admin-row-card">
+            <div class="admin-row-info">
+                <strong>#${Number(product.product_id)} ${escapeHtml(product.product_name)}</strong><br>
+                <span>${escapeHtml(product.description || '')}</span>
+            </div>
+            <div class="admin-row-controls">
+                <label>₹ <input type="number" id="price-${Number(product.product_id)}" value="${Number(product.price)}" min="1" step="0.01" aria-label="Price"></label>
+                <label>Stock <input type="number" id="stock-${Number(product.product_id)}" value="${Number(product.stock)}" min="0" aria-label="Stock"></label>
+                <button type="button" class="order-action-btn" onclick="saveProduct(${Number(product.product_id)})">Update</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function updateOrderStatus(orderId) {
+    const status = document.getElementById(`status-${orderId}`).value;
+    const res = await fetch(`${API_BASE}/admin/orders/${orderId}/status`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.message || 'Failed to update status', 'error');
+        return;
+    }
+    showToast(`Order #${orderId} updated to ${status.toUpperCase()}`, 'success');
+    loadAdminOverview();
+}
+
+async function saveProduct(productId) {
+    const price = Number(document.getElementById(`price-${productId}`).value);
+    const stock = Number(document.getElementById(`stock-${productId}`).value);
+
+    const res = await fetch(`${API_BASE}/admin/products/${productId}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ price, stock })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.message || 'Failed to update product', 'error');
+        return;
+    }
+    showToast('Product updated', 'success');
+    loadAdminOverview();
+}
+
+document.getElementById('addProductForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const product_name = document.getElementById('newProductName').value.trim();
+    const description = document.getElementById('newProductDesc').value.trim();
+    const price = Number(document.getElementById('newProductPrice').value);
+    const stock = Number(document.getElementById('newProductStock').value);
+    const image_url = document.getElementById('newProductImage').value.trim();
+
+    const res = await fetch(`${API_BASE}/admin/products`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product_name, description, price, stock, image_url })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.message || 'Failed to add product', 'error');
+        return;
+    }
+    showToast('Product added to catalog', 'success');
+    e.target.reset();
+    loadAdminOverview();
+});
+
+loadAdminOverview();
+</script>
+</body>
+</html>
