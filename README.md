@@ -61,8 +61,7 @@ ceramic-studio/
 │   ├── login.html          # Customer sign-in + optional geolocation capture
 │   ├── register.html       # Customer registration
 │   ├── cart.html           # Persistent cart management
-│   ├── address.html        # Delivery details (GPS reverse-geocode or manual)
-│   ├── confirm.html        # Order summary confirmation
+│   ├── address.html        # Delivery details & payment selection
 │   ├── order-success.html  # Order confirmation screen
 │   └── orders.html         # Customer order history & spend summary
 ├── tests/
