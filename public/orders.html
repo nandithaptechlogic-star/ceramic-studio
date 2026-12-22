@@ -117,6 +117,12 @@ async function loadOrders() {
             ? new Date(order.created_at).toLocaleString()
             : "N/A";
 
+        const paymentMethod = (order.payment_method || "cod").toUpperCase();
+        const paymentStatus = (order.payment_status || "pending").toUpperCase();
+        const paymentText = order.payment_ref
+            ? `${paymentMethod} (${paymentStatus} · ${order.payment_ref})`
+            : `${paymentMethod} (${paymentStatus})`;
+
         container.innerHTML += `
             <div class="order-card">
 
@@ -128,6 +134,7 @@ async function loadOrders() {
                 <div class="order-meta">
                     <p><b>Date:</b> ${escapeHtml(orderDate)}</p>
                     <p><b>Items:</b> ${itemCount}</p>
+                    <p><b>Payment:</b> ${escapeHtml(paymentText)}</p>
                     <p><b>Address:</b> ${escapeHtml(order.address)}</p>
                 </div>
 

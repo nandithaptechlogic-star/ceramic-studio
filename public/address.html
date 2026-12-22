@@ -33,8 +33,26 @@
                 <textarea id="address" required></textarea>
             </div>
 
+            <div class="payment-section">
+                <span class="payment-section-label">Payment Method</span>
+                <div class="payment-options">
+                    <label class="payment-option">
+                        <input type="radio" name="payment_method" value="cod" checked>
+                        <span>COD</span>
+                    </label>
+                    <label class="payment-option">
+                        <input type="radio" name="payment_method" value="upi">
+                        <span>UPI</span>
+                    </label>
+                    <label class="payment-option">
+                        <input type="radio" name="payment_method" value="card">
+                        <span>Card</span>
+                    </label>
+                </div>
+            </div>
+
             <button type="submit" class="auth-btn">
-                Continue
+                Place Order
             </button>
 
         </form>
@@ -51,6 +69,8 @@ document.getElementById("addressForm").addEventListener("submit", async function
 const name = document.getElementById("name").value;
 const phone = document.getElementById("phone").value;
 const address = document.getElementById("address").value;
+const paymentEl = document.querySelector('input[name="payment_method"]:checked');
+const payment_method = paymentEl ? paymentEl.value : "cod";
 
 const gps = getSavedLocation();
 
@@ -68,7 +88,8 @@ if (gps) {
         sendOrder({
             name,
             phone,
-            address: loc.address || `LAT:${loc.lat}, LNG:${loc.lng}`
+            address: loc.address || `LAT:${loc.lat}, LNG:${loc.lng}`,
+            payment_method
         });
 
         return;
@@ -84,7 +105,8 @@ if (!address) {
 sendOrder({
     name,
     phone,
-    address
+    address,
+    payment_method
 });
 });
 function getSavedLocation() {
@@ -102,10 +124,12 @@ async function sendOrder(data) {
     });
 
     const result = await res.json();
-    alert(result.message || "Order request completed");
 
     if (res.ok) {
+        sessionStorage.setItem("lastOrderInfo", JSON.stringify(result));
         window.location.href = "order-success.html";
+    } else {
+        alert(result.message || "Order failed");
     }
 }
 window.onload = function () {

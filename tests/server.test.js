@@ -93,7 +93,10 @@ function createMockDb() {
                 name: params[1],
                 phone: params[2],
                 address: params[3],
-                total_amount: params[4]
+                total_amount: params[4],
+                payment_method: params[5] || 'cod',
+                payment_status: params[6] || 'pending',
+                payment_ref: params[7] || null
             });
             return [{ insertId: orderId }];
         }
@@ -133,6 +136,9 @@ function createMockDb() {
                         phone: order.phone,
                         address: order.address,
                         status: 'placed',
+                        payment_method: order.payment_method,
+                        payment_status: order.payment_status,
+                        payment_ref: order.payment_ref,
                         created_at: new Date().toISOString(),
                         total_amount: order.total_amount,
                         product_id: item.product_id,
@@ -302,12 +308,31 @@ describe('CeramicStudio API', () => {
             body: JSON.stringify({
                 name: 'Test Potter',
                 phone: '9999999999',
-                address: '123 Clay St'
+                address: '123 Clay St',
+                payment_method: 'upi'
             })
         });
         assert.equal(cartOrderRes.status, 200);
+        const cartOrderBody = await cartOrderRes.json();
+        assert.equal(cartOrderBody.payment_method, 'upi');
+        assert.equal(cartOrderBody.payment_status, 'paid');
+        assert.match(cartOrderBody.payment_ref, /^PAY-[A-F0-9]{8}$/);
         assert.equal(mockDb.state.cart.length, 0);
         assert.equal(mockDb.state.orders.length, 2);
+
+        const invalidPayRes = await fetch(`${baseUrl}/buy-now`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookie },
+            body: JSON.stringify({
+                product_id: 1,
+                quantity: 1,
+                name: 'Test Potter',
+                phone: '9999999999',
+                address: '123 Clay St',
+                payment_method: 'invalid_method'
+            })
+        });
+        assert.equal(invalidPayRes.status, 400);
 
         const ordersRes = await fetch(`${baseUrl}/my-orders`, {
             headers: { Cookie: cookie }

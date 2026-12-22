@@ -18,7 +18,7 @@
         <p class="auth-subtitle success-badge">Order Placed Successfully</p>
 
         <p class="success-copy">Your order has been confirmed and is being prepared.</p>
-        <p class="success-copy">You can track its status anytime in My Orders.</p>
+        <p class="success-copy" id="paymentSummary">You can track its status anytime in My Orders.</p>
 
         <div class="success-actions">
             <a href="index.html" class="auth-btn">Continue Shopping</a>
@@ -28,5 +28,21 @@
 </div>
 
 <script src="app.js"></script>
+<script>
+const infoRaw = sessionStorage.getItem("lastOrderInfo");
+if (infoRaw) {
+    try {
+        const info = JSON.parse(infoRaw);
+        const method = (info.payment_method || "cod").toUpperCase();
+        const status = (info.payment_status || "pending").toUpperCase();
+        const refPart = info.payment_ref ? ` (${info.payment_ref})` : "";
+        document.getElementById("paymentSummary").innerText =
+            `Order #${info.order_id || ""} · Payment: ${method} — ${status}${refPart}`;
+    } catch (e) {
+        // ignore parse errors
+    }
+    sessionStorage.removeItem("lastOrderInfo");
+}
+</script>
 </body>
 </html>

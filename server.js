@@ -28,6 +28,22 @@ function toPositiveInt(value) {
     return Number.isInteger(num) && num > 0 ? num : null;
 }
 
+const VALID_PAYMENT_METHODS = new Set(['cod', 'upi', 'card']);
+
+function resolvePayment(rawMethod) {
+    const method = typeof rawMethod === 'string' && rawMethod.trim()
+        ? rawMethod.trim().toLowerCase()
+        : 'cod';
+    if (!VALID_PAYMENT_METHODS.has(method)) {
+        return null;
+    }
+    if (method === 'cod') {
+        return { paymentMethod: 'cod', paymentStatus: 'pending', paymentRef: null };
+    }
+    const paymentRef = `PAY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    return { paymentMethod: method, paymentStatus: 'paid', paymentRef };
+}
+
 /**
  * Creates the Express application with an injectable MySQL promise pool.
  */
@@ -221,9 +237,13 @@ function createApp(db = defaultDb) {
         const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
         const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
         const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+        const payment = resolvePayment(req.body.payment_method);
 
         if (!productId || !qty || !name || !phone || !address) {
             return res.status(400).json({ success: false, message: 'Product, quantity, name, phone, and address are required' });
+        }
+        if (!payment) {
+            return res.status(400).json({ success: false, message: 'Invalid payment method' });
         }
 
         const conn = await db.getConnection();
@@ -241,8 +261,9 @@ function createApp(db = defaultDb) {
 
             const totalAmount = Number(products[0].price) * qty;
             const [orderResult] = await conn.query(
-                'INSERT INTO orders (customer_id, name, phone, address, total_amount) VALUES (?, ?, ?, ?, ?)',
-                [customerId, name, phone, address, totalAmount]
+                `INSERT INTO orders (customer_id, name, phone, address, total_amount, payment_method, payment_status, payment_ref)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [customerId, name, phone, address, totalAmount, payment.paymentMethod, payment.paymentStatus, payment.paymentRef]
             );
 
             await conn.query(
@@ -251,7 +272,14 @@ function createApp(db = defaultDb) {
             );
 
             await conn.commit();
-            return res.json({ success: true, message: 'Buy now order placed', order_id: orderResult.insertId });
+            return res.json({
+                success: true,
+                message: 'Buy now order placed',
+                order_id: orderResult.insertId,
+                payment_method: payment.paymentMethod,
+                payment_status: payment.paymentStatus,
+                payment_ref: payment.paymentRef
+            });
         } catch (err) {
             await conn.rollback();
             console.error('POST /buy-now error:', err.message);
@@ -336,9 +364,13 @@ function createApp(db = defaultDb) {
         const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
         const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
         const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+        const payment = resolvePayment(req.body.payment_method);
 
         if (!name || !phone || !address) {
             return res.status(400).json({ success: false, message: 'Name, phone, and address are required' });
+        }
+        if (!payment) {
+            return res.status(400).json({ success: false, message: 'Invalid payment method' });
         }
 
         const conn = await db.getConnection();
@@ -364,8 +396,9 @@ function createApp(db = defaultDb) {
             );
 
             const [orderResult] = await conn.query(
-                'INSERT INTO orders (customer_id, name, phone, address, total_amount) VALUES (?, ?, ?, ?, ?)',
-                [customerId, name, phone, address, totalAmount]
+                `INSERT INTO orders (customer_id, name, phone, address, total_amount, payment_method, payment_status, payment_ref)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [customerId, name, phone, address, totalAmount, payment.paymentMethod, payment.paymentStatus, payment.paymentRef]
             );
 
             const orderItemsValues = cartItems.map((item) => [
@@ -380,7 +413,14 @@ function createApp(db = defaultDb) {
 
             await conn.query('DELETE FROM cart WHERE customer_id = ?', [customerId]);
             await conn.commit();
-            return res.json({ success: true, message: 'Order placed successfully', order_id: orderResult.insertId });
+            return res.json({
+                success: true,
+                message: 'Order placed successfully',
+                order_id: orderResult.insertId,
+                payment_method: payment.paymentMethod,
+                payment_status: payment.paymentStatus,
+                payment_ref: payment.paymentRef
+            });
         } catch (err) {
             await conn.rollback();
             log('error', 'POST /order/place failed', { reqId: req.id, error: err.message });
@@ -401,6 +441,9 @@ function createApp(db = defaultDb) {
                 o.phone,
                 o.address,
                 o.status,
+                o.payment_method,
+                o.payment_status,
+                o.payment_ref,
                 o.created_at,
                 o.total_amount,
                 oi.product_id,
@@ -427,6 +470,9 @@ function createApp(db = defaultDb) {
                         phone: row.phone,
                         address: row.address,
                         status: row.status,
+                        payment_method: row.payment_method,
+                        payment_status: row.payment_status,
+                        payment_ref: row.payment_ref,
                         created_at: row.created_at,
                         total_amount: row.total_amount,
                         items: []

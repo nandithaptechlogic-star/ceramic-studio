@@ -327,6 +327,8 @@ async function placeOrder() {
     const name = document.getElementById("name").value;
     const phone = document.getElementById("phone").value;
     const address = document.getElementById("address").value;
+    const paymentEl = document.querySelector('input[name="buy_now_payment"]:checked');
+    const payment_method = paymentEl ? paymentEl.value : "cod";
 
     const res = await fetch(`${API_BASE}/buy-now`, {
         method: "POST",
@@ -339,7 +341,8 @@ async function placeOrder() {
             quantity: 1,
             name,
             phone,
-            address
+            address,
+            payment_method
         })
     });
 
@@ -403,6 +406,24 @@ function closeModal() {
 
         <div class="input-group">
             <textarea id="address" placeholder="Full Address"></textarea>
+        </div>
+
+        <div class="payment-section">
+            <span class="payment-section-label">Payment Method</span>
+            <div class="payment-options">
+                <label class="payment-option">
+                    <input type="radio" name="buy_now_payment" value="cod" checked>
+                    <span>COD</span>
+                </label>
+                <label class="payment-option">
+                    <input type="radio" name="buy_now_payment" value="upi">
+                    <span>UPI</span>
+                </label>
+                <label class="payment-option">
+                    <input type="radio" name="buy_now_payment" value="card">
+                    <span>Card</span>
+                </label>
+            </div>
         </div>
 
         <button class="place-btn" onclick="placeOrder()">

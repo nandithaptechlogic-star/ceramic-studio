@@ -1191,3 +1191,50 @@ main.orders-page h1 {
     gap: 10px;
     margin-bottom: 10px;
 }
+
+.payment-section {
+    margin: 16px 0;
+    text-align: left;
+}
+
+.payment-section-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 8px;
+}
+
+.payment-options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.payment-option {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 8px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #fafafa;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: #333;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.payment-option:has(input:checked) {
+    border-color: #b46b3b;
+    background: #fdf6f0;
+    color: #9a582e;
+    font-weight: 600;
+}
+
+.payment-option input {
+    accent-color: #b46b3b;
+    margin: 0;
+}
