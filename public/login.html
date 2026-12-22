@@ -109,49 +109,12 @@ document.getElementById("loginForm").addEventListener("submit", async function (
 
         if (response.ok && data.success) {
             localStorage.setItem("user_name", data.customer_name);
+            window.location.href = "index.html";
+            return;
         } else {
             btn.disabled = false;
             return;
         }
-
-        if (!navigator.geolocation) {
-            window.location.href = "index.html";
-            return;
-        }
-
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-
-                const lat = pos.coords.latitude;
-                const lng = pos.coords.longitude;
-
-                fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
-                    .then(res => res.json())
-                    .then(data => {
-
-                        localStorage.setItem("user_location", JSON.stringify({
-                            lat,
-                            lng,
-                            address: data.display_name || null
-                        }));
-
-                        window.location.href = "index.html";
-                    })
-                    .catch(() => {
-
-                        localStorage.setItem("user_location", JSON.stringify({
-                            lat,
-                            lng
-                        }));
-
-                        window.location.href = "index.html";
-                    });
-
-            },
-            () => {
-                window.location.href = "index.html";
-            }
-        );
 
     } catch (err) {
         console.log(err);

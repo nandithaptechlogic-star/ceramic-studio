@@ -183,25 +183,31 @@ async function loadProducts() {
         products.forEach(product => {
             const imageSrc = resolveImage(product.image_url);
             const safeName = escapeHtml(product.product_name || 'Handcrafted Ceramic Piece');
+            const outOfStock = Number(product.stock) <= 0;
 
             productsHtml += `
-                <div class="product" data-product-id="${Number(product.product_id)}">
+                <div class="product${outOfStock ? ' product-out-of-stock' : ''}" data-product-id="${Number(product.product_id)}">
+                    ${outOfStock ? '<span class="stock-badge">Out of Stock</span>' : ''}
                     <img src="${escapeHtml(imageSrc)}" alt="${safeName}" />
                     <p>${safeName}</p>
                     <div class="price">₹${Number(product.price) || 0}</div>
 
                     <div class="cart-controls">
                         ${
-                            cartMap[product.product_id]
-                            ? `
-                                <button onclick="updateCart(${product.product_id}, 'decrease', this)">-</button>
-                                <span>${cartMap[product.product_id]}</span>
-                                <button onclick="updateCart(${product.product_id}, 'increase', this)">+</button>
-                            `
-                            : `
-                                <button onclick="addToCart(${product.product_id}, this)">Add to Cart</button>
-                                <button onclick="buyNow(${product.product_id})">Buy Now</button>
-                            `
+                            outOfStock
+                            ? `<button type="button" class="out-of-stock-btn" disabled>Out of Stock</button>`
+                            : (
+                                cartMap[product.product_id]
+                                ? `
+                                    <button onclick="updateCart(${product.product_id}, 'decrease', this)">-</button>
+                                    <span>${cartMap[product.product_id]}</span>
+                                    <button onclick="updateCart(${product.product_id}, 'increase', this)">+</button>
+                                `
+                                : `
+                                    <button onclick="addToCart(${product.product_id}, this)">Add to Cart</button>
+                                    <button onclick="buyNow(${product.product_id})">Buy Now</button>
+                                `
+                            )
                         }
                     </div>
                 </div>
@@ -278,7 +284,11 @@ async function updateCart(productId, action, button) {
         })
     });
 
-    if (!res.ok) return;
+    if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.message || 'Could not update cart');
+        return;
+    }
 
     const currentQty = cartMap[productId] || 0;
     const newQty = action === 'increase'

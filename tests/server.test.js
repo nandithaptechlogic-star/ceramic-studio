@@ -37,7 +37,10 @@ function createMockDb() {
         if (sql.startsWith('SELECT * FROM customers WHERE email = ?')) {
             return [state.customers.filter((c) => c.email === params[0])];
         }
-        if (sql.startsWith('SELECT cart_id FROM cart')) {
+        if (sql.startsWith('SELECT stock FROM products WHERE product_id = ?')) {
+            return [state.products.filter((p) => p.product_id === params[0])];
+        }
+        if (sql.startsWith('SELECT cart_id, quantity FROM cart') || sql.startsWith('SELECT quantity FROM cart')) {
             return [state.cart.filter((i) => i.customer_id === params[0] && i.product_id === params[1])];
         }
         if (sql.startsWith('INSERT INTO cart')) {

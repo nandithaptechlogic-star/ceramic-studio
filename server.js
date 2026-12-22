@@ -206,10 +206,23 @@ function createApp(db = defaultDb) {
         }
 
         try {
+            const [products] = await db.query(
+                'SELECT stock FROM products WHERE product_id = ?',
+                [productId]
+            );
+            if (products.length === 0) {
+                return res.status(404).json({ success: false, message: 'Product not found' });
+            }
+
             const [existing] = await db.query(
-                'SELECT cart_id FROM cart WHERE customer_id = ? AND product_id = ?',
+                'SELECT cart_id, quantity FROM cart WHERE customer_id = ? AND product_id = ?',
                 [customerId, productId]
             );
+
+            const currentQty = existing.length > 0 ? Number(existing[0].quantity) : 0;
+            if (Number(products[0].stock) < currentQty + qty) {
+                return res.status(400).json({ success: false, message: 'Not enough stock available' });
+            }
 
             if (existing.length > 0) {
                 await db.query(
@@ -350,6 +363,17 @@ function createApp(db = defaultDb) {
         }
 
         try {
+            if (action === 'increase') {
+                const [products] = await db.query('SELECT stock FROM products WHERE product_id = ?', [productId]);
+                const [existing] = await db.query(
+                    'SELECT quantity FROM cart WHERE customer_id = ? AND product_id = ?',
+                    [customerId, productId]
+                );
+                const currentQty = existing.length > 0 ? Number(existing[0].quantity) : 0;
+                if (products.length === 0 || Number(products[0].stock) < currentQty + 1) {
+                    return res.status(400).json({ success: false, message: 'Not enough stock available' });
+                }
+            }
             await db.query(sql, [customerId, productId]);
             await db.query('DELETE FROM cart WHERE customer_id = ? AND quantity <= 0', [customerId]);
             return res.json({ success: true, message: 'Cart updated' });

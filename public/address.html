@@ -68,36 +68,11 @@
 document.getElementById("addressForm").addEventListener("submit", async function(e){
     e.preventDefault();
 
-const name = document.getElementById("name").value;
-const phone = document.getElementById("phone").value;
-const address = document.getElementById("address").value;
+const name = document.getElementById("name").value.trim();
+const phone = document.getElementById("phone").value.trim();
+const address = document.getElementById("address").value.trim();
 const paymentEl = document.querySelector('input[name="payment_method"]:checked');
 const payment_method = paymentEl ? paymentEl.value : "cod";
-
-const gps = getSavedLocation();
-
-
-if (gps) {
-
-    const useGPS = confirm(
-        "Use your saved current location?\n\nOK = Use GPS\nCancel = Enter manual address"
-    );
-
-    if (useGPS) {
-
-        const loc = JSON.parse(gps);
-
-        sendOrder({
-            name,
-            phone,
-            address: loc.address || `LAT:${loc.lat}, LNG:${loc.lng}`,
-            payment_method
-        });
-
-        return;
-    }
-}
-
 
 if (!address) {
     alert("Please enter address");
